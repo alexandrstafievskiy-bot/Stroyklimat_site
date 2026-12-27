@@ -19,7 +19,7 @@ const ld = (o) => `<script type="application/ld+json">${JSON.stringify(o).replac
 const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20S3.5 15 3.5 9A4.7 4.7 0 0 1 12 6.3 4.7 4.7 0 0 1 20.5 9C20.5 15 12 20 12 20z"/></svg>';
 
 const LINE = 'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"';
-const ICON = { heart: `<svg ${LINE}><path d="M12 20S3.5 15 3.5 9A4.7 4.7 0 0 1 12 6.3 4.7 4.7 0 0 1 20.5 9C20.5 15 12 20 12 20z"/></svg>`, cart: `<svg ${LINE}><path d="M3 4h2.5l2 11h10.5l2-8H6.5"/><circle cx="9" cy="19" r="1.5"/><circle cx="16.5" cy="19" r="1.5"/></svg>` };
+export const ICON = { heart: `<svg ${LINE}><path d="M12 20S3.5 15 3.5 9A4.7 4.7 0 0 1 12 6.3 4.7 4.7 0 0 1 20.5 9C20.5 15 12 20 12 20z"/></svg>`, cart: `<svg ${LINE}><path d="M3 4h2.5l2 11h10.5l2-8H6.5"/><circle cx="9" cy="19" r="1.5"/><circle cx="16.5" cy="19" r="1.5"/></svg>` };
 export const priceHtml = (p) => (p.price ? `<span class="price num">${p.cat === 'poslugy' ? 'від ' : ''}${money(p.price)}${p.unit ? `<small>/${esc(p.unit)}</small>` : ''}</span>` : `<span class="price ask">${p.cat === 'poslugy' ? 'Ціна за розрахунком' : 'Ціна за запитом'}</span>`);
 const stateHtml = (p) => `<p class="state">${p.cat === 'poslugy' ? '<span>Послуга</span>' : `<b${p.inStock ? '' : ' class="wait"'}>${p.inStock ? 'В наявності' : 'Під замовлення'}</b>`}<span class="num">Код ${p.code}</span></p>`;
 export const specLine = (p) => [p.room && `на кімнату ${p.room} м²`, p.inverter && 'інвертор'].filter(Boolean).join(', ');
@@ -79,7 +79,7 @@ const business = { '@context': 'https://schema.org', '@type': 'HVACBusiness', na
 const crumbs = (list) => `<nav class="crumbs wrap" aria-label="Шлях"><ol><li><a href="/">Головна</a></li>${list.map(([h, n], i) => `<li>${i === list.length - 1 ? `<span aria-current="page">${esc(n)}</span>` : `<a href="${h}">${esc(n)}</a>`}</li>`).join('')}</ol></nav>`;
 const crumbsLd = (list) => ({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [['/', 'Головна'], ...list].map(([h, n], i) => ({ '@type': 'ListItem', position: i + 1, name: n, item: SITE + h })) });
 
-const leadForm = (type, { comment = true, button = 'Передзвоніть мені' } = {}) => `<form class="form" data-lead="${type}" novalidate>
+export const leadForm = (type, { comment = true, button = 'Передзвоніть мені' } = {}) => `<form class="form" data-lead="${type}" novalidate>
   <label class="field"><span>Телефон</span><input class="input" name="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="050 123 45 67" required></label>
   <label class="field"><span>Ім’я</span><input class="input" name="name" autocomplete="name" maxlength="80"></label>
   ${comment ? '<label class="field"><span>Що потрібно</span><textarea class="input" name="comment" maxlength="1000" placeholder="Витяжка для кухні 40 м², піцерія, Позняки"></textarea></label>' : ''}

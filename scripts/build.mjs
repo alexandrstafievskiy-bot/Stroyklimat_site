@@ -72,6 +72,10 @@ await page('/cart', T.appPage({ path: '/cart', title: 'Кошик', mount: 'cart
 await page('/favorites', T.appPage({ path: '/favorites', title: 'Обране', mount: 'fav', assets, script: assets.cartJs }), false);
 await page('/404', T.notFound({ assets }), false);
 
+// Draft home pages to choose from (design branch only, not indexed).
+const variants = await import('../web/variants/index.mjs');
+for (const n of [1, 2, 3]) { const css = await hashed(`v${n}.css`, `${await read('web', 'variants', 'base.css')}\n${await read('web', 'variants', `v${n}.css`)}`); await page(`/v${n}`, variants[`v${n}`]({ products: listed, assets, reviews, css }), false); }
+
 await out('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `<url><loc>${T.SITE}${u}</loc></url>`).join('\n')}\n</urlset>\n`);
 await out('robots.txt', `User-agent: *\nDisallow: /admin/\nDisallow: /api/\nDisallow: /cart\nDisallow: /favorites\nSitemap: ${T.SITE}/sitemap.xml\n`);
 
