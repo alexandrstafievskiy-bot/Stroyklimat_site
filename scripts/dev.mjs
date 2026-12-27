@@ -22,17 +22,15 @@ export const ASSETS = { async fetch(req) {
 
 const vars = Object.fromEntries((await readFile(join(DIST, '..', '.dev.vars'), 'utf8').catch(() => '')).split('\n').map((l) => /^(\w+)\s*=\s*"?(.*?)"?\s*$/.exec(l)).filter(Boolean).map((m) => [m[1], m[2]]));
 
-// PRINT_LEADS=1: leads are printed here instead of going to Telegram, to try the checkout without a bot.
-if (process.env.PRINT_LEADS) {
-  Object.assign(vars, { TELEGRAM_BOT_TOKEN: `1234567:${'l'.repeat(35)}`, TELEGRAM_CHAT_ID: '1234567' });
-  globalThis.fetch = async (_, init) => { console.log(`\n--- lead ---\n${JSON.parse(init.body).text}\n`); return new Response('{"ok":true}'); };
-}
+// PRINT_LEADS=1: leads are printed here instead of being sent, to try the checkout safely.
+if (process.env.PRINT_LEADS) vars.LEAD_EMAIL_TO = 'local';
+const EMAIL = { send: async (m) => { console.log(`\n--- email: ${m.subject} ---\n${m.text}\n`); return { messageId: 'local' }; } };
 
 for (const k of ['ADMIN_PASSWORD', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID']) if (process.env[k]) vars[k] = process.env[k];
 
 createServer(async (req, res) => {
   const chunks = []; for await (const c of req) chunks.push(c);
   const request = new Request(`http://${req.headers.host}${req.url}`, { method: req.method, headers: req.headers, body: chunks.length ? Buffer.concat(chunks) : undefined });
-  const r = await worker.fetch(request, { ...vars, ASSETS });
+  const r = await worker.fetch(request, { ...vars, ASSETS, EMAIL });
   res.writeHead(r.status, Object.fromEntries(r.headers)); res.end(Buffer.from(await r.arrayBuffer()));
 }).listen(PORT, '127.0.0.1', () => console.log(`http://localhost:${PORT}`));

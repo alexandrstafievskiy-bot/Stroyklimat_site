@@ -1,5 +1,5 @@
 // STROYKLIMAT backend (Cloudflare Worker).
-//   POST /api/lead   order / callback / selection request → Telegram
+//   POST /api/lead   order / callback / selection request → email and, if connected, Telegram
 //   /admin/*         old admin panel, behind a server-side password
 //   /product?id=…    old product links → permanent redirect to the new URL
 // Everything else is a static file from dist/.
@@ -17,6 +17,7 @@ const json = (data, status = 200) => new Response(JSON.stringify(data), {
 const fail = (status, code, message) => json({ ok: false, code, message }, status);
 
 const text = (v, max) => String(v ?? '').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').trim().slice(0, max);
+const escapeHtml = (s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uah = (n) => `${Math.round(n).toLocaleString('uk-UA')} грн`;
 
 /** Ukrainian numbers become +380XXXXXXXXX; other international numbers must start with +. */
@@ -112,27 +113,57 @@ async function handleLead(request, env) {
     total: items.reduce((s, i) => s + i.price * i.qty, 0),
   };
 
-  // The token goes into a URL on another server, so anything that is not a token (a mistyped password, say) must stay here.
-  if (!/^\d{6,12}:[\w-]{30,}$/.test(env.TELEGRAM_BOT_TOKEN ?? '') || !/^(-?\d{5,20}|@\w{5,32})$/.test(env.TELEGRAM_CHAT_ID ?? '')) {
-    console.error('lead not sent: TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID are missing or malformed');
-    return fail(503, 'not_configured', 'Залишився один крок: надішліть нам готовий лист. Контакти й деталі в ньому вже вписані.');
-  }
-
   const kyivDate = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Kyiv', day: '2-digit', month: '2-digit' }).format(new Date()).replace('/', '');
   const number = `SK-${kyivDate}-${crypto.randomUUID().slice(0, 4).toUpperCase()}`;
-  let delivered = false;
-  try {
-    const res = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
-      method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(8000),
-      body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text: buildMessage(lead, number), link_preview_options: { is_disabled: true } }),
-    });
-    delivered = res.ok;
-    if (!res.ok) console.error('telegram refused the lead: HTTP', res.status);
-  } catch (err) {
-    console.error('telegram unreachable:', err?.name);
+  const channels = [emailChannel(env), telegramChannel(env)].filter(Boolean);
+  if (!channels.length) {
+    console.error('lead not sent: neither email nor Telegram is configured');
+    return fail(503, 'not_configured', 'Залишився один крок: надішліть нам готовий лист. Контакти й деталі в ньому вже вписані.');
   }
-  if (!delivered) return fail(502, 'delivery', 'Заявку не вдалося передати менеджеру. Зателефонуйте або надішліть її листом.');
+  // One channel that worked is enough: the manager has the lead.
+  const results = await Promise.all(channels.map((deliver) => deliver(lead, number)));
+  if (!results.includes(true)) return fail(502, 'delivery', 'Не вдалося передати заявку автоматично. Надішліть готовий лист: контакти й деталі в ньому вже вписані.');
   return json({ ok: true, number });
+}
+
+// Each channel returns true only when the other side has accepted the message.
+function emailChannel(env) {
+  if (!env.EMAIL || !env.LEAD_EMAIL_TO) return null;
+  return async (lead, number) => {
+    const message = buildMessage(lead, number);
+    const sum = lead.total ? `, ${uah(lead.total)}` : '';
+    try {
+      await env.EMAIL.send({
+        to: env.LEAD_EMAIL_TO,
+        from: { email: 'orders@stroyklimat.com', name: 'STROYKLIMAT, сайт' },
+        subject: `${TYPES[lead.type]} ${number}${sum}`,
+        text: message,
+        html: `<div style="font:16px/1.5 Arial,sans-serif;color:#0d2c36">${escapeHtml(message).replaceAll(lead.phone, `<a href="tel:${lead.phone}"><b>${lead.phone}</b></a>`).replace(/ {3}/g, '&nbsp;&nbsp;&nbsp;').replace(/\n/g, '<br>')}</div>`,
+      });
+      return true;
+    } catch (err) {
+      console.error('email not sent:', err?.code ?? err?.name);
+      return false;
+    }
+  };
+}
+
+function telegramChannel(env) {
+  // The token goes into a URL on another server, so anything that is not a token (a mistyped password, say) must stay here.
+  if (!/^\d{6,12}:[\w-]{30,}$/.test(env.TELEGRAM_BOT_TOKEN ?? '') || !/^(-?\d{5,20}|@\w{5,32})$/.test(env.TELEGRAM_CHAT_ID ?? '')) return null;
+  return async (lead, number) => {
+    try {
+      const res = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(8000),
+        body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text: buildMessage(lead, number), link_preview_options: { is_disabled: true } }),
+      });
+      if (!res.ok) console.error('telegram refused the lead: HTTP', res.status);
+      return res.ok;
+    } catch (err) {
+      console.error('telegram unreachable:', err?.name);
+      return false;
+    }
+  };
 }
 
 async function samePassword(a, b) {

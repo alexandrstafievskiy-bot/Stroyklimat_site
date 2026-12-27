@@ -57,6 +57,24 @@ test('a value that is not a bot token never leaves the Worker', async () => {
   assert.equal(sent.length, 0);
 });
 
+const mailEnv = (send) => ({ ASSETS, LEAD_EMAIL_TO: 'shop@example.com', EMAIL: { send } });
+
+test('without Telegram the lead goes to the shop by email', async () => {
+  const mails = [];
+  const res = await post({ ...order, name: 'Олена\r\nBcc: x@evil.example', comment: '<img src=x onerror=alert(1)>' }, {}, mailEnv(async (m) => { mails.push(m); return { messageId: '1' }; }));
+  assert.equal(res.status, 200); assert.equal(mails.length, 1); assert.equal(sent.length, 0);
+  const [m] = mails, { number } = await res.json();
+  assert.equal(m.to, 'shop@example.com'); assert.equal(m.from.email, 'orders@stroyklimat.com');
+  assert.ok(m.subject.includes(number)); assert.doesNotMatch(m.subject, /[\r\n]/);
+  assert.match(m.text, /Вентилятор/); assert.match(m.html, /href="tel:\+380501234567"/); assert.doesNotMatch(m.html, /<img/);
+});
+
+test('email failure is not reported as success; one working channel is enough', async () => {
+  const broken = async () => { throw Object.assign(new Error('no'), { code: 'E_SENDER_DOMAIN_NOT_AVAILABLE' }); };
+  const res = await post(order, {}, mailEnv(broken)); assert.equal(res.status, 502); assert.equal((await res.json()).code, 'delivery');
+  assert.equal((await post(order, {}, { ...env, ...mailEnv(broken) })).status, 200); assert.equal(sent.length, 1);
+});
+
 test('too many leads from one address are limited', async () => {
   const res = await post(order, { 'cf-connecting-ip': '1.2.3.4' }, { ...env, LEAD_LIMIT: { limit: async ({ key }) => ({ success: key !== '1.2.3.4' }) } });
   assert.equal(res.status, 429); assert.equal(sent.length, 0);
