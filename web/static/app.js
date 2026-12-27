@@ -69,6 +69,10 @@ export function wireLead(form, { payload = () => ({}), summary = () => '', done 
     let res;
     try { const r = await fetch('/api/lead', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) }); res = await r.json(); } catch { res = { ok: false, message: 'Немає зв’язку з сервером. Зателефонуйте або надішліть заявку листом.' }; }
     button.disabled = false; button.textContent = label;
+    if (res.code === 'not_configured') { // no online channel yet: the visitor's own mail app is the way to send it
+      say('step', `<p>${esc(res.message)}</p><a class="btn btn-wide" href="${esc(letter(data, summary()))}">Відкрити готовий лист</a><p>Або зателефонуйте: <a href="${PHONE.href}">${PHONE.text}</a></p>`);
+      return;
+    }
     if (!res.ok) { say('bad', `${esc(res.message)}<br><a href="${PHONE.href}">${PHONE.text}</a> або <a href="${esc(letter(data, summary()))}">надіслати листом</a>`); return; }
     window.gtag?.('event', 'generate_lead', { lead_type: data.type });
     form.reset();

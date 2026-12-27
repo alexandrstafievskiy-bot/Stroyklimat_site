@@ -38,7 +38,7 @@ function basket(all) {
   form.elements.delivery.addEventListener('change', (e) => { $('[data-city]', form).hidden = e.target.value === 'pickup'; });
   wireLead(form, {
     payload: () => ({ items: cart.all() }),
-    summary: () => `${items().map((i) => `${i.p.title}: ${i.qty} × ${i.p.price ? money(i.p.price) : 'ціна за запитом'}`).join('\n')}\nРазом: ${money(total(items()))}`,
+    summary: () => `Доставка: ${form.elements.delivery.selectedOptions[0].text}\nОплата: ${form.elements.payment.selectedOptions[0].text}\n\n${items().map((i) => `${i.p.title}: ${i.qty} × ${i.p.price ? money(i.p.price) : 'ціна за запитом'}`).join('\n')}\nРазом: ${money(total(items()))}`,
     done: (res) => { cart.clear(); root.className = 'wrap'; root.innerHTML = `<div class="empty"><h2>Замовлення ${esc(res.number)} прийнято</h2><p>Менеджер зателефонує в робочий час: Пн–Пт 9:00–18:00, Сб 10:00–18:00. Підтвердить наявність і вартість доставки.</p><a class="btn" href="/catalog">Повернутися до каталогу</a></div>`; root.scrollIntoView({ block: 'center' }); },
   });
   draw();

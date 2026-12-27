@@ -112,9 +112,10 @@ async function handleLead(request, env) {
     total: items.reduce((s, i) => s + i.price * i.qty, 0),
   };
 
-  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) {
-    console.error('lead rejected: TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID are not set');
-    return fail(503, 'not_configured', 'Онлайн-заявки тимчасово недоступні. Зателефонуйте або надішліть замовлення листом.');
+  // The token goes into a URL on another server, so anything that is not a token (a mistyped password, say) must stay here.
+  if (!/^\d{6,12}:[\w-]{30,}$/.test(env.TELEGRAM_BOT_TOKEN ?? '') || !/^(-?\d{5,20}|@\w{5,32})$/.test(env.TELEGRAM_CHAT_ID ?? '')) {
+    console.error('lead not sent: TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID are missing or malformed');
+    return fail(503, 'not_configured', 'Залишився один крок: надішліть нам готовий лист. Контакти й деталі в ньому вже вписані.');
   }
 
   const kyivDate = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Kyiv', day: '2-digit', month: '2-digit' }).format(new Date()).replace('/', '');

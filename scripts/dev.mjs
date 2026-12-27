@@ -24,7 +24,7 @@ const vars = Object.fromEntries((await readFile(join(DIST, '..', '.dev.vars'), '
 
 // PRINT_LEADS=1: leads are printed here instead of going to Telegram, to try the checkout without a bot.
 if (process.env.PRINT_LEADS) {
-  Object.assign(vars, { TELEGRAM_BOT_TOKEN: 'local', TELEGRAM_CHAT_ID: 'local' });
+  Object.assign(vars, { TELEGRAM_BOT_TOKEN: `1234567:${'l'.repeat(35)}`, TELEGRAM_CHAT_ID: '1234567' });
   globalThis.fetch = async (_, init) => { console.log(`\n--- lead ---\n${JSON.parse(init.body).text}\n`); return new Response('{"ok":true}'); };
 }
 

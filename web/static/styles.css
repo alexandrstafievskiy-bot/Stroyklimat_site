@@ -171,6 +171,7 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; background: transpar
 .note { padding: 14px 16px; border-radius: 6px; background: var(--zinc); font-size: 16px; }
 .note.bad { background: #fbe7e2; } .note.good { background: #dff2e7; }
 .note a { font-weight: 700; }
+.note.step { display: grid; gap: 12px; background: #fff3cf; }
 
 /* Reviews */
 .said { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--gap); }

@@ -4,7 +4,7 @@ import worker, { normalizePhone } from '../worker/index.mjs';
 
 const PRICES = { p1_fan_html: ['Вентилятор', 2647], p2_ask_html: ['Кондиціонер GREE', 0] };
 const ASSETS = { fetch: async (r) => (new URL(r.url).pathname === '/data/prices.json' ? Response.json(PRICES) : new Response(`file ${new URL(r.url).pathname}`)) };
-const env = { ASSETS, TELEGRAM_BOT_TOKEN: 't', TELEGRAM_CHAT_ID: 'c', ADMIN_PASSWORD: 'пароль:1' };
+const env = { ASSETS, TELEGRAM_BOT_TOKEN: `1234567890:${'A'.repeat(35)}`, TELEGRAM_CHAT_ID: '111222333', ADMIN_PASSWORD: 'пароль:1' };
 const realFetch = globalThis.fetch;
 let sent, telegram;
 beforeEach(() => { sent = []; telegram = () => Response.json({ ok: true }); globalThis.fetch = async (url, init) => { sent.push({ url, body: JSON.parse(init.body) }); return telegram(); }; });
@@ -47,6 +47,14 @@ test('a lead is never reported as accepted when it was not delivered', async () 
   telegram = () => new Response('', { status: 401 }); assert.equal((await post(order)).status, 502);
   telegram = () => { throw new Error('network'); }; assert.equal((await post(order)).status, 502);
   const res = await post(order, {}, { ASSETS }); assert.equal(res.status, 503); assert.equal((await res.json()).code, 'not_configured');
+});
+
+test('a value that is not a bot token never leaves the Worker', async () => {
+  for (const bad of [{ TELEGRAM_BOT_TOKEN: 'some-password-17c' }, { TELEGRAM_CHAT_ID: 'some-password-17c' }]) {
+    const res = await post(order, {}, { ...env, ...bad });
+    assert.equal(res.status, 503); assert.equal((await res.json()).code, 'not_configured');
+  }
+  assert.equal(sent.length, 0);
 });
 
 test('too many leads from one address are limited', async () => {
