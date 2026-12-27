@@ -1,3 +1,42 @@
+# STROYKLIMAT
+
+Магазин вентиляції та кондиціонерів: https://stroyklimat.com
+
+## Як це працює
+
+| Що | Де |
+|---|---|
+| Товари (джерело даних) | `site/site_data/catalog.json` |
+| Назви, розділи, бренди | `scripts/lib/catalog.mjs` |
+| Сторінки і дизайн | `web/` |
+| Заявки, пароль адмінки, старі посилання | `worker/index.mjs` |
+| Коефіцієнти калькулятора | `ROOMS` у `web/static/calc.js` |
+| Готовий сайт (генерується, не редагувати) | `dist/` |
+
+## Локально
+
+```bash
+npm run dev
+```
+
+Відкрити http://localhost:8788. Щоб побачити заявку в терміналі без Telegram: `PRINT_LEADS=1 npm run dev`. Тести: `npm test`.
+
+## Секрети в Cloudflare
+
+Без них сайт працює, але заявки не приймаються (покупець бачить телефон і лист), а адмінка закрита.
+
+- `TELEGRAM_BOT_TOKEN`: токен бота від @BotFather
+- `TELEGRAM_CHAT_ID`: чат, куди надходять заявки
+- `ADMIN_PASSWORD`: новий пароль для `/admin/` (логін будь-який)
+
+Workers & Pages → stroyklimat → Settings → Variables and Secrets → тип Secret.
+
+Папка `site/` більше не публікується: з неї беруться лише каталог і адмінка.
+
+---
+
+# Архів: опис першої версії
+
 # STROYKLIMAT — Витрина HVAC для України 
 
 ![Version](https://img.shields.io/badge/version-1.0-blue)

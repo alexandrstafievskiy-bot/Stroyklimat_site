@@ -91,7 +91,7 @@ POST /api/catalog.php?action=create
 Content-Type: application/json
 
 {
-  "password": "StroyKKlimat2026",
+  "password": "<ADMIN_PASSWORD>",
   "product": {
     "title": "Кондиціонер LG...",
     "price_uah": 15000,
@@ -113,7 +113,7 @@ PUT /api/catalog.php?action=update
 Content-Type: application/json
 
 {
-  "password": "StroyKKlimat2026",
+  "password": "<ADMIN_PASSWORD>",
   "product": {
     "id": "p123",
     "title": "Оновлена назва",
@@ -128,7 +128,7 @@ DELETE /api/catalog.php?action=delete
 Content-Type: application/json
 
 {
-  "password": "StroyKKlimat2026",
+  "password": "<ADMIN_PASSWORD>",
   "id": "p123"
 }
 ```
@@ -139,7 +139,7 @@ POST /api/catalog.php?action=import
 Content-Type: application/json
 
 {
-  "password": "StroyKKlimat2026",
+  "password": "<ADMIN_PASSWORD>",
   "products": [...]
 }
 ```
@@ -214,7 +214,7 @@ curl http://localhost:8080/api/catalog.php?action=stats
 curl -X POST http://localhost:8080/api/catalog.php?action=create \
   -H "Content-Type: application/json" \
   -d '{
-    "password": "StroyKKlimat2026",
+    "password": "<ADMIN_PASSWORD>",
     "product": {
       "title": "Test Product",
       "price_uah": 1000

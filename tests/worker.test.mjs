@@ -1,0 +1,68 @@
+import test, { afterEach, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import worker, { normalizePhone } from '../worker/index.mjs';
+
+const PRICES = { p1_fan_html: ['Вентилятор', 2647], p2_ask_html: ['Кондиціонер GREE', 0] };
+const ASSETS = { fetch: async (r) => (new URL(r.url).pathname === '/data/prices.json' ? Response.json(PRICES) : new Response(`file ${new URL(r.url).pathname}`)) };
+const env = { ASSETS, TELEGRAM_BOT_TOKEN: 't', TELEGRAM_CHAT_ID: 'c', ADMIN_PASSWORD: 'пароль:1' };
+const realFetch = globalThis.fetch;
+let sent, telegram;
+beforeEach(() => { sent = []; telegram = () => Response.json({ ok: true }); globalThis.fetch = async (url, init) => { sent.push({ url, body: JSON.parse(init.body) }); return telegram(); }; });
+afterEach(() => { globalThis.fetch = realFetch; });
+
+const post = (body, headers = {}, e = env) => worker.fetch(new Request('https://stroyklimat.com/api/lead', { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) }), e);
+const order = { type: 'order', phone: '050 123-45-67', name: 'Олена', items: [{ id: 'p1_fan_html', qty: 2, price: 1, title: 'підміна' }] };
+
+test('phones are normalised, nonsense is refused', () => {
+  for (const v of ['050 123 45 67', '+38 (050) 123-45-67', '80501234567', '380501234567']) assert.equal(normalizePhone(v), '+380501234567');
+  assert.equal(normalizePhone('+48 600 700 800'), '+48600700800');
+  for (const v of ['', '12345', '+380 50 123', 'abc', null]) assert.equal(normalizePhone(v), null);
+});
+
+test('an order reaches Telegram with our prices, not the ones from the browser', async () => {
+  const res = await post(order), data = await res.json();
+  assert.equal(res.status, 200); assert.match(data.number, /^SK-\d{4}-[0-9A-F]{4}$/);
+  const { text } = sent[0].body;
+  assert.match(text, /Вентилятор/); assert.match(text, /\+380501234567/); assert.match(text.replace(/\s/g, ' '), /Разом: 5 294 грн/); assert.doesNotMatch(text, /підміна/);
+});
+
+test('"price on request" goods are marked', async () => {
+  await post({ ...order, items: [{ id: 'p1_fan_html', qty: 1 }, { id: 'p2_ask_html', qty: 1 }] });
+  assert.match(sent[0].body.text, /ціна за запитом[\s\S]*\+ позиції за запитом/);
+});
+
+test('bad input is refused and nothing is sent', async () => {
+  for (const [body, status] of [['{', 400], ['[]', 400], [{ ...order, type: 'constructor' }, 400], [{ ...order, phone: '123' }, 422], [{ ...order, items: [] }, 422], [{ ...order, items: [{ id: '__proto__' }, null] }, 422], [{ ...order, comment: 'x'.repeat(30000) }, 400]]) assert.equal((await post(body)).status, status, JSON.stringify(body).slice(0, 80));
+  assert.equal((await post(order, { origin: 'https://evil.example' })).status, 403);
+  assert.equal((await post(order, { 'content-type': 'text/plain' })).status, 415);
+  assert.equal((await worker.fetch(new Request('https://stroyklimat.com/api/lead'), env)).status, 405);
+  assert.equal(sent.length, 0);
+});
+
+test('bots in the hidden field get a polite answer, the manager gets nothing', async () => {
+  assert.equal((await post({ ...order, website: 'http://spam' })).status, 200); assert.equal(sent.length, 0);
+});
+
+test('a lead is never reported as accepted when it was not delivered', async () => {
+  telegram = () => new Response('', { status: 401 }); assert.equal((await post(order)).status, 502);
+  telegram = () => { throw new Error('network'); }; assert.equal((await post(order)).status, 502);
+  const res = await post(order, {}, { ASSETS }); assert.equal(res.status, 503); assert.equal((await res.json()).code, 'not_configured');
+});
+
+test('too many leads from one address are limited', async () => {
+  const res = await post(order, { 'cf-connecting-ip': '1.2.3.4' }, { ...env, LEAD_LIMIT: { limit: async ({ key }) => ({ success: key !== '1.2.3.4' }) } });
+  assert.equal(res.status, 429); assert.equal(sent.length, 0);
+});
+
+test('admin: closed without a secret, asks for the password, opens with it', async () => {
+  const get = (path, password, e = env) => worker.fetch(new Request(`https://stroyklimat.com${path}`, password == null ? {} : { headers: { authorization: `Basic ${Buffer.from(`admin:${password}`).toString('base64')}` } }), e);
+  assert.equal((await get('/admin/', 'x', { ASSETS })).status, 404);
+  for (const path of ['/admin', '/admin/', '/admin.html', '/admin/js/admin.js']) { assert.equal((await get(path)).status, 401, path); assert.equal((await get(path, 'wrong')).status, 401, path); assert.equal((await get(path, 'пароль:1')).status, 200, path); }
+  assert.equal((await get('/admin/', '')).status, 401);
+});
+
+test('old product links move permanently to the new address', async () => {
+  const go = async (q) => { const r = await worker.fetch(new Request(`https://stroyklimat.com/product${q}`), env); return [r.status, new URL(r.headers.get('location')).pathname]; };
+  assert.deepEqual(await go('?id=p2542763882_konditsioner_kanalnyj_daikin_html'), [301, '/product/konditsioner-kanalnyj-daikin-2542763882']);
+  assert.deepEqual(await go('?id=//evil.example'), [302, '/catalog']); assert.deepEqual(await go(''), [302, '/catalog']);
+});

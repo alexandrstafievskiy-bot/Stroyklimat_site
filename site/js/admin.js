@@ -154,54 +154,14 @@ window.Admin = (function() {
   }
 
   function isAuthenticated() {
-    return sessionStorage.getItem(AUTH_KEY) === 'true';
-  }
-
-  // Admin password (in production, use proper authentication)
-  const ADMIN_PASSWORD = 'StroyKKlimat2026';
-
-  async function verifyPin(pin) {
-    try {
-      // Client-side verification (for demo/development)
-      // In production, use secure server authentication
-      return pin === ADMIN_PASSWORD;
-    } catch (err) {
-      console.error('PIN verification failed:', err);
-      return false;
-    }
+    // The Worker checks the password before this file is ever served (worker/index.mjs, handleAdmin).
+    return true;
   }
 
   async function login() {
-    const pinInput = document.getElementById('adminPin');
-    const pin = (pinInput.value || '').trim();
-    const loginError = document.getElementById('loginError');
-    
-    // Скрыть ошибку при новой попытке
-    loginError.style.display = 'none';
-    pinInput.style.borderColor = 'var(--stroke)';
-    
-    if (!pin) {
-      showAlert('Введіть PIN', 'warning');
-      return;
-    }
-    
-    const isValid = await verifyPin(pin);
-    if (isValid) {
-      sessionStorage.setItem(AUTH_KEY, 'true');
-      document.querySelector('.admin-wrapper').style.display = 'grid';
-      document.getElementById('loginModal').style.display = 'none';
-      pinInput.value = '';
-      await setupUI();
-      await loadCatalog();
-      renderProducts();
-    } else {
-      loginError.style.display = 'block';
-      pinInput.style.borderColor = '#ff6b6b';
-      pinInput.value = '';
-      pinInput.focus();
-    }
+    await checkAuth();
   }
-  
+
   function togglePassword() {
     const pinInput = document.getElementById('adminPin');
     const toggleBtn = document.getElementById('togglePassword');
@@ -217,9 +177,7 @@ window.Admin = (function() {
 
   function logout() {
     if (confirm('Вихід з адмін панелі?')) {
-      sessionStorage.removeItem(AUTH_KEY);
-      localStorage.removeItem(AUTH_KEY);
-      location.href = './index.html';
+      location.href = '/';
     }
   }
 
@@ -1369,7 +1327,7 @@ window.Admin = (function() {
         channel.postMessage({ type: 'catalog:updated', data: currentDraft });
         channel.close();
       }
-      showAlert('Каталог опублікований! Користувачі бачитимуть нові дані', 'success');
+      showAlert('Збережено лише в цьому браузері. Щоб оновити сайт: «Експорт JSON», замініть site/site_data/catalog.json і зробіть push.', 'warning');
       recordHistory('publish', currentDraft.length);
     } catch (e) {
       console.error('Publishing failed:', e);

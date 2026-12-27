@@ -1,0 +1,9 @@
+dist/
+node_modules/
+.wrangler/
+.dev.vars*
+.env*
+.DS_Store
+.venv/
+.pytest_cache/
+.claude/

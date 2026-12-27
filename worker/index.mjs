@@ -1,0 +1,183 @@
+// STROYKLIMAT backend (Cloudflare Worker).
+//   POST /api/lead   order / callback / selection request → Telegram
+//   /admin/*         old admin panel, behind a server-side password
+//   /product?id=…    old product links → permanent redirect to the new URL
+// Everything else is a static file from dist/.
+import { slugFromId } from '../scripts/lib/catalog.mjs';
+
+const MAX_BODY = 20_000;
+const MAX_ITEMS = 60;
+const TYPES = { order: 'Замовлення', quick: 'Замовлення в 1 клік', callback: 'Передзвоніть мені', selection: 'Підбір обладнання' };
+const DELIVERY = { np: 'Нова Пошта', meest: 'Meest ПОШТА', pickup: 'Самовивіз, Київ', kyiv: 'Доставка по Києву' };
+const PAYMENT = { prepay: 'Передоплата', cod: 'Післяплата', invoice: 'Безготівковий рахунок' };
+
+const json = (data, status = 200) => new Response(JSON.stringify(data), {
+  status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+});
+const fail = (status, code, message) => json({ ok: false, code, message }, status);
+
+const text = (v, max) => String(v ?? '').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').trim().slice(0, max);
+const uah = (n) => `${Math.round(n).toLocaleString('uk-UA')} грн`;
+
+/** Ukrainian numbers become +380XXXXXXXXX; other international numbers must start with +. */
+export function normalizePhone(raw) {
+  const s = String(raw ?? '');
+  const d = s.replace(/\D/g, '');
+  if (/^0\d{9}$/.test(d)) return `+38${d}`;
+  if (/^380\d{9}$/.test(d)) return `+${d}`;
+  if (/^80\d{9}$/.test(d)) return `+3${d}`;
+  if (s.trim().startsWith('+') && !d.startsWith('380') && d.length >= 9 && d.length <= 15) return `+${d}`;
+  return null;
+}
+
+async function readBody(request) {
+  const reader = request.body?.getReader();
+  if (!reader) return null;
+  const chunks = []; let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_BODY) { await reader.cancel(); return null; }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(size); let at = 0;
+  for (const c of chunks) { all.set(c, at); at += c.byteLength; }
+  try { const v = JSON.parse(new TextDecoder().decode(all)); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch { return null; }
+}
+
+async function priceList(env, request) {
+  const res = await env.ASSETS.fetch(new Request(new URL('/data/prices.json', request.url)));
+  if (!res.ok) throw new Error(`prices.json: HTTP ${res.status}`);
+  return res.json();
+}
+
+export function buildMessage(lead, number) {
+  const lines = [`${TYPES[lead.type]} ${number}`, '', `Ім’я: ${lead.name || 'не вказано'}`, `Телефон: ${lead.phone}`];
+  if (lead.city) lines.push(`Місто, відділення: ${lead.city}`);
+  if (lead.delivery) lines.push(`Доставка: ${DELIVERY[lead.delivery]}`);
+  if (lead.payment) lines.push(`Оплата: ${PAYMENT[lead.payment]}`);
+  if (lead.items.length) {
+    lines.push('', 'Товари:');
+    lead.items.forEach((i, n) => lines.push(`${n + 1}. ${i.title}`, `   ${i.qty} × ${i.price ? uah(i.price) : 'ціна за запитом'}`));
+    lines.push('', `Разом: ${uah(lead.total)}${lead.items.some((i) => !i.price) ? ' + позиції за запитом' : ''}`);
+  }
+  if (lead.calc) lines.push('', `Розрахунок: ${lead.calc}`);
+  if (lead.comment) lines.push('', `Коментар: ${lead.comment}`);
+  if (lead.page) lines.push('', `Сторінка: ${lead.page}`);
+  const msg = lines.join('\n');
+  return msg.length > 4000 ? `${msg.slice(0, 3980)}\n… (скорочено)` : msg;
+}
+
+async function handleLead(request, env) {
+  if (request.method !== 'POST') return fail(405, 'method', 'Дозволено лише POST');
+  const origin = request.headers.get('origin');
+  if (origin && origin !== new URL(request.url).origin) return fail(403, 'origin', 'Запит з іншого сайту відхилено');
+  if (!(request.headers.get('content-type') ?? '').startsWith('application/json')) return fail(415, 'type', 'Очікується JSON');
+
+  if (env.LEAD_LIMIT) {
+    const { success } = await env.LEAD_LIMIT.limit({ key: request.headers.get('cf-connecting-ip') ?? 'unknown' });
+    if (!success) return fail(429, 'rate', 'Забагато заявок поспіль. Спробуйте за хвилину або зателефонуйте.');
+  }
+
+  const body = await readBody(request);
+  if (!body) return fail(400, 'body', 'Не вдалося прочитати заявку');
+  // Bots fill the hidden field. Answer as usual so they do not adapt.
+  if (body.website) return json({ ok: true, number: 'SK-0' });
+
+  if (!Object.hasOwn(TYPES, body.type)) return fail(400, 'type', 'Невідомий тип заявки');
+  const phone = normalizePhone(body.phone);
+  if (!phone) return fail(422, 'phone', 'Перевірте номер телефону: потрібні 10 цифр, наприклад 050 123 45 67');
+
+  const wanted = (Array.isArray(body.items) ? body.items : []).slice(0, MAX_ITEMS);
+  if ((body.type === 'order' || body.type === 'quick') && !wanted.length) return fail(422, 'items', 'У замовленні немає товарів');
+
+  // Titles and prices come from our own list, never from the browser.
+  let items = [];
+  if (wanted.length) {
+    const prices = await priceList(env, request);
+    items = wanted.filter((i) => i && Object.hasOwn(prices, String(i.id))).map((i) => {
+      const [title, price] = prices[String(i.id)];
+      return { title, price, qty: Math.min(9999, Math.max(1, Math.trunc(Number(i.qty)) || 1)) };
+    });
+    if (!items.length) return fail(422, 'items', 'Цих товарів уже немає в каталозі. Оновіть кошик.');
+  }
+
+  const pick = (v, map) => (Object.hasOwn(map, String(v)) ? v : null);
+  const lead = {
+    type: body.type, phone, items,
+    name: text(body.name, 80), city: text(body.city, 160), comment: text(body.comment, 1000),
+    calc: text(body.calc, 300), page: text(body.page, 200),
+    delivery: pick(body.delivery, DELIVERY), payment: pick(body.payment, PAYMENT),
+    total: items.reduce((s, i) => s + i.price * i.qty, 0),
+  };
+
+  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) {
+    console.error('lead rejected: TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID are not set');
+    return fail(503, 'not_configured', 'Онлайн-заявки тимчасово недоступні. Зателефонуйте або надішліть замовлення листом.');
+  }
+
+  const kyivDate = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Kyiv', day: '2-digit', month: '2-digit' }).format(new Date()).replace('/', '');
+  const number = `SK-${kyivDate}-${crypto.randomUUID().slice(0, 4).toUpperCase()}`;
+  let delivered = false;
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(8000),
+      body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text: buildMessage(lead, number), link_preview_options: { is_disabled: true } }),
+    });
+    delivered = res.ok;
+    if (!res.ok) console.error('telegram refused the lead: HTTP', res.status);
+  } catch (err) {
+    console.error('telegram unreachable:', err?.name);
+  }
+  if (!delivered) return fail(502, 'delivery', 'Заявку не вдалося передати менеджеру. Зателефонуйте або надішліть її листом.');
+  return json({ ok: true, number });
+}
+
+async function samePassword(a, b) {
+  const enc = new TextEncoder();
+  const [x, y] = await Promise.all([a, b].map((v) => crypto.subtle.digest('SHA-256', enc.encode(v))));
+  const p = new Uint8Array(x), q = new Uint8Array(y);
+  let diff = 0;
+  for (let i = 0; i < p.length; i++) diff |= p[i] ^ q[i];
+  return diff === 0;
+}
+
+async function handleAdmin(request, env) {
+  if (!env.ADMIN_PASSWORD) return new Response('Not found', { status: 404 });
+  const [scheme, encoded] = (request.headers.get('authorization') ?? '').split(' ');
+  let password = '';
+  if (scheme === 'Basic' && encoded) {
+    try { password = new TextDecoder().decode(Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0))).split(':').slice(1).join(':'); } catch { /* malformed header */ }
+  }
+  if (!(await samePassword(password, env.ADMIN_PASSWORD))) {
+    return new Response('Потрібен пароль', { status: 401, headers: { 'www-authenticate': 'Basic realm="STROYKLIMAT admin", charset="UTF-8"', 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+  }
+  const res = await env.ASSETS.fetch(request);
+  const out = new Response(res.body, res);
+  out.headers.set('cache-control', 'private, no-store');
+  out.headers.set('x-robots-tag', 'noindex');
+  return out;
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    try {
+      if (url.pathname === '/api/lead') return await handleLead(request, env);
+      if (url.pathname.startsWith('/api/')) return fail(404, 'not_found', 'Немає такого методу');
+      if (url.pathname === '/admin' || url.pathname === '/admin.html' || url.pathname.startsWith('/admin/')) {
+        return await handleAdmin(url.pathname === '/admin.html' ? new Request(new URL('/admin/', url), request) : request, env);
+      }
+      if (url.pathname === '/product' || url.pathname === '/product.html') {
+        const id = url.searchParams.get('id');
+        const known = id && /^p\d+_[a-z0-9_]+$/i.test(id);
+        return Response.redirect(new URL(known ? `/product/${slugFromId(id)}` : '/catalog', url).href, known ? 301 : 302);
+      }
+      return await env.ASSETS.fetch(request);
+    } catch (err) {
+      console.error('unhandled:', err?.stack ?? err);
+      return url.pathname.startsWith('/api/') ? fail(500, 'server', 'Помилка сервера. Зателефонуйте нам, будь ласка.') : new Response('Server error', { status: 500 });
+    }
+  },
+};
