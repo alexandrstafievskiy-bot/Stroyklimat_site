@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CATEGORIES, classify, cleanDescription, cleanTitle, normalize, slugFromId } from '../scripts/lib/catalog.mjs';
+import { CATEGORIES, classify, cleanDescription, cleanTitle, normalize, roomOf, roomStep, sizeOf, slugFromId } from '../scripts/lib/catalog.mjs';
 
 const raw = JSON.parse(readFileSync(new URL('../site/site_data/catalog.json', import.meta.url)));
 
@@ -24,7 +24,7 @@ test('classification: typical and tricky titles', () => {
 });
 
 test('every product gets a known section, a photo and a unique address', () => {
-  const all = raw.map(normalize);
+  const all = raw.map((x) => normalize(x));
   for (const p of all) {
     const cat = CATEGORIES.find((c) => c.id === p.cat);
     assert.ok(cat && cat.id !== 'inshe' && p.sub in cat.subs, `${p.title} → ${p.cat}/${p.sub}`);
@@ -36,4 +36,24 @@ test('every product gets a known section, a photo and a unique address', () => {
 test('address is derived from the old id; descriptions lose HTML', () => {
   assert.equal(slugFromId('p2542763882_konditsioner_kanalnyj_daikin_html'), 'konditsioner-kanalnyj-daikin-2542763882');
   assert.deepEqual(cleanDescription('<b>A</b><br>B <script>x</script>\n\n C'), ['A', 'B x', 'C']);
+});
+
+test('sizes are read from titles the way the price tables need them', () => {
+  assert.deepEqual(sizeOf('Труба d450 L3 (м) 0,7 мм оцинкована спірально-навивна', 'povitrovody'), { table: 'round', part: 'pipe3', d: 450, thick: 0.7, length: 3 });
+  assert.equal(sizeOf('Відвід ф1250-90', 'povitrovody').d, 1250);
+  const tee = sizeOf('Трійник 45* ф 350/420 н/оц 0,8 мм', 'dymohody');
+  assert.deepEqual([tee.part, tee.d, tee.outer, tee.steel], ['tee45-08', 350, 420, 'zinc']);
+  assert.equal(sizeOf('Трійник ф150/ф220 87* н/н', 'dymohody').part, 'tee87');
+  assert.equal(sizeOf('Зовнішня решітка 300х300', 'povitrovody'), null);
+});
+
+test('room size follows the capacity index of the model', () => {
+  for (const [title, room] of [['Спліт система Tosot GS-18D', 50], ['Mitsubishi Electric MSZ-DM35VA/MUZ-DM35VA', 35], ['Кондиціонер GREE Bora GWH09AAA-K3NNA2A', 25], ['Кондиціонер DAIKIN FTYN60L/RYN60L', 60], ['Спліт система Toshiba RAS-167SKV-E7/RAS-167SAV-E5', 45], ['Вуличний кондиціонер', null]]) assert.equal(roomOf(title, 'split'), room, title);
+  assert.equal(roomStep(60), 50); assert.equal(roomStep(15), 20); assert.equal(roomStep(null), null);
+});
+
+test('a title that says non-inverter is not marked as inverter', () => {
+  const make = (title) => normalize({ id: 'p1_a', title, price_uah: 1, stock: '', images: [], description: '', breadcrumbs: ['Кондиціонери'], category: 'Кондиціонери' });
+  assert.equal(make('Неінверторні кондиціонер NS/NU-07ahew Neoclima Therminator 2.0.').inverter, false);
+  assert.equal(make('Кондиціонер NS/NU-12AHEIw Neoclima Therminator invertor').inverter, true);
 });

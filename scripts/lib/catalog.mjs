@@ -1,5 +1,6 @@
 // Turns the raw prom.ua export into clean storefront data.
 // Pure functions only: no file access, so everything here is unit-tested.
+import { ownColumn } from './specs.mjs';
 
 export const CATEGORIES = [
   { id: 'kondytsionery', name: 'Кондиціонери', subs: { split: 'Настінні спліт-системи', multi: 'Мультиспліт-системи', duct: 'Канальні', cassette: 'Касетні', floor: 'Підлогово-стельові', vrf: 'Блоки та мультизональні' } },
@@ -46,7 +47,7 @@ export function cleanTitle(raw) {
     t = t.replace(LOUD, (w) => (w === 'ВЕНТС' ? 'Вентс' : w.toLowerCase())).replace(/(?<=\s)(З|ДЛЯ|НА|І|ТА)(?=\s)/g, (w) => w.toLowerCase());
   }
   for (const [re, to] of FIXES) t = t.replace(re, to);
-  t = t.replace(/ВЕНТС/g, 'Вентс');
+  t = t.replace(/ВЕНТС/g, 'Вентс').replace(/(?<=[а-яіїє])\s*\.\s*(?=[А-ЯІЇЄ])/gu, '. ').replace(/(?<!обл)\.$/, '');
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
@@ -95,6 +96,8 @@ export function classify(title) {
 
   if (has(/aer-\d+\w*-r32/)) return ['kondytsionery', 'split'];
   if (has(/^припливно-витяжна вентиляція/)) return ['poslugy', 'object'];
+  if (has(/^вентилятор витяжний (vks|salda aku)|^витяжний вентилятор$/)) return ['ventylyatory', 'duct'];
+  if (has(/^вуличний кондиціонер/)) return ['volohist', 'fog']; // outdoor cooling with water mist
   if (has(/^вентилятор вентс вп/)) return ['ventylyatory', 'axial'];
   if (has(/^кухонний вентилятор/)) return ['ventylyatory', 'kitchen'];
   if (has(/провітрювач|твінфреш|twinfresh|вентс мікра/)) return ['ustanovky', 'room'];
@@ -103,7 +106,8 @@ export function classify(title) {
 
   if (has(/регулятор|пульт|контролер|термостат|датчик|автоматик|шафа керування|панель керування|частотн/)) return ['avtomatyka', 'control'];
 
-  if (has(/mr\. slim/)) return ['kondytsionery', has(/канальн/) ? 'duct' : 'floor'];
+  if (has(/^сифон/)) return ['kondytsionery', 'vrf'];
+  if (has(/mr\. slim/)) return ['kondytsionery', has(/касетн/) ? 'cassette' : has(/канальн/) ? 'duct' : 'floor'];
   if (has(/^вентс тт/)) return ['ventylyatory', 'duct'];
   if (has(/мульти|(на|для) \d.{0,12}(внутрішні|блок)/)) return ['kondytsionery', has(/зональн|vrf|vrv/) ? 'vrf' : 'multi'];
   if (has(/зовнішн|внутрішн|компресорно|конденсатор|vrf|vrv|напівпромислов/) && !has(/вентилятор/)) return ['kondytsionery', 'vrf'];
@@ -126,6 +130,8 @@ export function brandOf(title) {
   const hit = BRANDS.find((b) => t.includes(b.toLowerCase()));
   if (hit) return hit === 'Lossnay' ? 'Mitsubishi Electric' : hit;
   if (/^ras-|\sras-/.test(t)) return 'Toshiba';
+  if (/\bvks \d|\bkub t?\d/.test(t)) return 'Salda'; // Salda VKS and KUB fans, as their descriptions say
+  if (/mr\. slim/.test(t)) return 'Mitsubishi Electric';
   if (/\b(ch-|c&h)/.test(t)) return 'Cooper&Hunter';
   return '';
 }
@@ -150,7 +156,59 @@ export function cleanDescription(raw) {
     .split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
 }
 
-export function normalize(raw) {
+const num = (v) => Number(String(v).replace(',', '.'));
+
+/** Size data read from titles such as "Труба d315 L 1(м)" or "Коліно ф120/ф180 90* н/н". Drives the price tables. */
+export function sizeOf(title, cat) {
+  const t = title.toLowerCase().replace(/ø/g, 'ф').replace(/(\d)\s*мм/g, '$1 мм');
+  const thick = /(0[.,]\d+)/.exec(t.replace(/\d+[хx]\d+/g, ''))?.[1];
+  let m;
+  if (cat === 'povitrovody' || cat === 'shum-filtry') {
+    if ((m = /^труба d(\d+)\s*l\s*(\d)/.exec(t))) return { table: 'round', part: `pipe${m[2]}`, d: +m[1], thick: thick ? num(thick) : null, length: +m[2] };
+    if ((m = /^відвід ф(\d+)-90/.exec(t))) return { table: 'round', part: 'bend', d: +m[1], angle: 90 };
+    if ((m = /^дросель-клапан ф\s*(\d+)$/.exec(t))) return { table: 'round', part: 'damper', d: +m[1] };
+    if ((m = /^дефлектор ф\s*(\d+)$/.exec(t))) return { table: 'round', part: 'cowl', d: +m[1] };
+    if ((m = /^шумоглушник вентс ср (\d+)\/900$/.exec(t))) return { table: 'round', part: 'silencer', d: +m[1], length: 0.9 };
+    if ((m = /^повітропровід оцинкований (\d+)[хx](\d+)/.exec(t))) return { table: 'rect', part: `duct${thick}`, a: +m[1], b: +m[2], thick: num(thick) };
+    if ((m = /^відвід прямокутний (\d+)[хx](\d+)/.exec(t))) return { table: 'rect', part: `bend${thick}`, a: +m[1], b: +m[2], thick: num(thick), angle: 90 };
+  }
+  if (cat === 'dymohody' && (m = /^(труба|коліно|трійник|димар)\s.*?ф\s*(\d+)\s*\/\s*ф?\s*(\d+)/.exec(t))) {
+    const steel = /н\/оц/.test(t) ? 'zinc' : /н\/[нм]/.test(t) ? 'inox' : null;
+    const angle = m[1] === 'трійник' ? (/45/.test(t.replace(/ф\s*\d+/g, '')) ? 45 : 87) : m[1] === 'коліно' ? 90 : null;
+    if (steel) return { table: 'chimney', part: { труба: 'pipe', коліно: 'elbow', трійник: `tee${angle}`, димар: 'stack' }[m[1]] + (thick && num(thick) === 0.8 ? '-08' : ''), d: +m[2], outer: +m[3], steel, thick: thick ? num(thick) : null, angle };
+  }
+  return null;
+}
+
+/** Room size in m² from the capacity index in the model code: 09 (thousand BTU) or 25 (2.5 kW) → 25 m². 1 kW per 10 m². */
+export function roomOf(title, sub) {
+  if (sub !== 'split') return null;
+  const BTU = { '05': 15, '07': 20, '08': 20, '09': 25, 10: 25, 12: 35, 13: 35, 14: 40, 16: 45, 18: 50, 24: 70, 28: 80, 30: 80, 36: 100 };
+  const KW = { 20: 20, 22: 22, 25: 25, 35: 35, 42: 42, 50: 50, 60: 60, 68: 68, 70: 70, 71: 70 };
+  for (const [, code] of title.matchAll(/[A-Za-z-]{1,8}\s?-?(\d{2,3})(?!\d)/g)) {
+    const two = code.slice(0, 2);
+    if (code.length === 3 && !/^(1[0368]7|167|137|107|187|247)$/.test(code)) continue;
+    if (code.length === 3) { const v = { 10: 25, 13: 35, 16: 45, 18: 50, 24: 65 }[two]; if (v) return v; continue; }
+    if (BTU[two]) return BTU[two];
+    if (KW[two]) return KW[two];
+  }
+  return null;
+}
+/** Cooling capacity in kW from the maker's rows: "Продуктивність (холод), кВт: 6.2". Input power is not capacity. */
+export function coolingOf(rows) {
+  for (const [name, value] of rows) {
+    if (!value || !/холод|охолодж/i.test(name) || !/продуктивн|потужн|холодопрод/i.test(name) || /спож|електр|струм|клас|eer|seer|сезон|шум|витрат/i.test(name)) continue;
+    const n = num((/\d+(?:[.,]\d+)?/.exec(value) ?? [])[0]);
+    const kw = /квт|kw/i.test(name + value) ? n : /вт|w/i.test(name + value) && n > 800 ? n / 1000 : NaN;
+    if (kw >= 1.5 && kw <= 20) return kw;
+  }
+  return null;
+}
+export const ROOM_STEPS = [20, 25, 35, 50, 70];
+export const roomStep = (room) => (room ? ROOM_STEPS.filter((s) => s <= room).at(-1) ?? 20 : null);
+
+export function normalize(raw, details) {
+  const own = (details?.blocks ?? []).filter((b) => b.t).map((b) => ownColumn(cleanTitle(raw.title), b.t)).filter(Boolean);
   const title = cleanTitle(raw.title);
   const [cat, sub] = classify(title);
   return {
@@ -160,8 +218,16 @@ export function normalize(raw) {
     price: Math.max(0, Math.round(Number(raw.price_uah) || 0)),
     inStock: raw.stock === 'in_stock',
     cat, sub,
+    code: /^p(\d+)/.exec(String(raw.id))?.[1] ?? '',
+    size: sizeOf(title, cat),
+    room: sub === 'split' ? Math.round((coolingOf(own.flatMap((o) => o.rows)) ?? 0) * 10) || roomOf(title, sub) : null, // 1 kW per 10 m²
+    inverter: cat === 'kondytsionery' && /інвертор|invert[eo]r|\bDC\b/i.test(title) && !/неінвертор|non.?invert/i.test(title),
     brand: cat === 'poslugy' ? '' : brandOf(title),
     photos: photos(raw.images),
     description: cleanDescription(raw.description),
+    unit: details?.unit ?? '',
+    attrs: details?.attrs ?? [],
+    blocks: details?.blocks ?? null,
+    own, // the product's own column or line in the maker's tables
   };
 }

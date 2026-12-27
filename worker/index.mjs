@@ -5,8 +5,8 @@
 // Everything else is a static file from dist/.
 import { slugFromId } from '../scripts/lib/catalog.mjs';
 
-const MAX_BODY = 20_000;
-const MAX_ITEMS = 60;
+const MAX_BODY = 64_000;
+const MAX_ITEMS = 300;
 const TYPES = { order: 'Замовлення', quick: 'Замовлення в 1 клік', callback: 'Передзвоніть мені', selection: 'Підбір обладнання' };
 const DELIVERY = { np: 'Нова Пошта', meest: 'Meest ПОШТА', pickup: 'Самовивіз, Київ', kyiv: 'Доставка по Києву' };
 const PAYMENT = { prepay: 'Передоплата', cod: 'Післяплата', invoice: 'Безготівковий рахунок' };
@@ -58,16 +58,27 @@ export function buildMessage(lead, number) {
   if (lead.city) lines.push(`Місто, відділення: ${lead.city}`);
   if (lead.delivery) lines.push(`Доставка: ${DELIVERY[lead.delivery]}`);
   if (lead.payment) lines.push(`Оплата: ${PAYMENT[lead.payment]}`);
+  if (lead.company) lines.push(`Компанія: ${lead.company}`);
+  if (lead.install) lines.push('Потрібен монтаж');
   if (lead.items.length) {
     lines.push('', 'Товари:');
-    lead.items.forEach((i, n) => lines.push(`${n + 1}. ${i.title}`, `   ${i.qty} × ${i.price ? uah(i.price) : 'ціна за запитом'}`));
+    lead.items.forEach((i, n) => lines.push(`${n + 1}. ${i.title}${i.code ? `, код ${i.code}` : ''}`, `   ${i.qty} × ${i.price ? `${uah(i.price)}${i.qty > 1 ? ` = ${uah(i.price * i.qty)}` : ''}` : 'ціна за запитом'}`));
     lines.push('', `Разом: ${uah(lead.total)}${lead.items.some((i) => !i.price) ? ' + позиції за запитом' : ''}`);
   }
   if (lead.calc) lines.push('', `Розрахунок: ${lead.calc}`);
   if (lead.comment) lines.push('', `Коментар: ${lead.comment}`);
   if (lead.page) lines.push('', `Сторінка: ${lead.page}`);
-  const msg = lines.join('\n');
-  return msg.length > 4000 ? `${msg.slice(0, 3980)}\n… (скорочено)` : msg;
+  return lines.join('\n');
+}
+
+/** Telegram takes 4096 characters per message: a long order goes out as several, cut between lines. */
+export function parts(message, limit = 4000) {
+  const out = [''];
+  for (const line of message.split('\n')) {
+    if (out.at(-1).length + line.length + 1 > limit) out.push('');
+    out[out.length - 1] += `${out.at(-1) ? '\n' : ''}${line}`;
+  }
+  return out;
 }
 
 async function handleLead(request, env) {
@@ -90,7 +101,8 @@ async function handleLead(request, env) {
   const phone = normalizePhone(body.phone);
   if (!phone) return fail(422, 'phone', 'Перевірте номер телефону: потрібні 10 цифр, наприклад 050 123 45 67');
 
-  const wanted = (Array.isArray(body.items) ? body.items : []).slice(0, MAX_ITEMS);
+  const wanted = Array.isArray(body.items) ? body.items : [];
+  if (wanted.length > MAX_ITEMS) return fail(422, 'items', `У замовленні понад ${MAX_ITEMS} позицій. Надішліть кошторис листом на denis_bis@ukr.net або розділіть замовлення.`);
   if ((body.type === 'order' || body.type === 'quick') && !wanted.length) return fail(422, 'items', 'У замовленні немає товарів');
 
   // Titles and prices come from our own list, never from the browser.
@@ -99,7 +111,7 @@ async function handleLead(request, env) {
     const prices = await priceList(env, request);
     items = wanted.filter((i) => i && Object.hasOwn(prices, String(i.id))).map((i) => {
       const [title, price] = prices[String(i.id)];
-      return { title, price, qty: Math.min(9999, Math.max(1, Math.trunc(Number(i.qty)) || 1)) };
+      return { code: /^p(\d+)/.exec(String(i.id))?.[1], title, price, qty: Math.min(9999, Math.max(1, Math.trunc(Number(i.qty)) || 1)) };
     });
     if (!items.length) return fail(422, 'items', 'Цих товарів уже немає в каталозі. Оновіть кошик.');
   }
@@ -110,6 +122,8 @@ async function handleLead(request, env) {
     name: text(body.name, 80), city: text(body.city, 160), comment: text(body.comment, 1000),
     calc: text(body.calc, 300), page: text(body.page, 200),
     delivery: pick(body.delivery, DELIVERY), payment: pick(body.payment, PAYMENT),
+    company: body.payment === 'invoice' ? text(body.company, 160) : '',
+    install: body.install === '1' || body.install === true,
     total: items.reduce((s, i) => s + i.price * i.qty, 0),
   };
 
@@ -153,12 +167,14 @@ function telegramChannel(env) {
   if (!/^\d{6,12}:[\w-]{30,}$/.test(env.TELEGRAM_BOT_TOKEN ?? '') || !/^(-?\d{5,20}|@\w{5,32})$/.test(env.TELEGRAM_CHAT_ID ?? '')) return null;
   return async (lead, number) => {
     try {
-      const res = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
-        method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(8000),
-        body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text: buildMessage(lead, number), link_preview_options: { is_disabled: true } }),
-      });
-      if (!res.ok) console.error('telegram refused the lead: HTTP', res.status);
-      return res.ok;
+      for (const part of parts(buildMessage(lead, number))) {
+        const res = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+          method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(8000),
+          body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text: part, link_preview_options: { is_disabled: true } }),
+        });
+        if (!res.ok) { console.error('telegram refused the lead: HTTP', res.status); return false; }
+      }
+      return true;
     } catch (err) {
       console.error('telegram unreachable:', err?.name);
       return false;

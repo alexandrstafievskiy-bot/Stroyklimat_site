@@ -21,6 +21,10 @@ npm run dev
 
 Відкрити http://localhost:8788. Щоб побачити заявку в терміналі, нікуди її не надсилаючи: `PRINT_LEADS=1 npm run dev`. Тести: `npm test`.
 
+Перед публікацією: `npm run audit`. Команда звіряє кожну сторінку з каталогом: ціни, наявність, коди, посилання, таблиці цін.
+
+Характеристики та таблиці виробників лежать у `site/site_data/details.json`. Оновити їх зі збережених сторінок старого магазину: `node scripts/import-details.mjs <папка>`.
+
 ## Куди надходять заявки
 
 На адресу `LEAD_EMAIL_TO` з `wrangler.jsonc`, від `orders@stroyklimat.com`. Адресу треба один раз підтвердити в Cloudflare (Email Service → Destination addresses), домен підключити командою `npx wrangler email sending enable stroyklimat.com`. Якщо лист не вдалося надіслати, сайт пропонує покупцю готовий лист, тож заявка не губиться. Telegram можна додати як другий канал.

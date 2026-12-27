@@ -18,11 +18,13 @@ function basket(all) {
 
   root.className = 'wrap cart';
   root.innerHTML = `<div><ul class="lines"></ul><p class="total"><span>Разом без доставки</span><span class="price num" data-total></span></p></div>
-  <form class="panel form" style="background:var(--zinc)" data-lead="order" novalidate><h2>Оформлення</h2>
+  <form class="panel form" data-lead="order" novalidate><h2>Оформлення</h2>
     <div class="two"><label class="field"><span>Телефон</span><input class="input" name="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="050 123 45 67" required></label><label class="field"><span>Ім’я</span><input class="input" name="name" autocomplete="name" maxlength="80"></label></div>
     <label class="field"><span>Доставка</span><select class="input" name="delivery"><option value="np">Нова Пошта</option><option value="meest">Meest ПОШТА</option><option value="pickup">Самовивіз, Київ, просп. Відрадний 95Г</option><option value="kyiv">Доставка по Києву</option></select></label>
     <label class="field" data-city><span>Місто і відділення або адреса</span><input class="input" name="city" autocomplete="street-address" maxlength="160"></label>
     <label class="field"><span>Оплата</span><select class="input" name="payment"><option value="prepay">Передоплата на картку</option><option value="cod">Післяплата, Нова Пошта</option><option value="invoice">Рахунок для юридичної особи</option></select></label>
+    <label class="field" data-company hidden><span>Компанія і код ЄДРПОУ</span><input class="input" name="company" autocomplete="organization" maxlength="160"></label>
+    <label class="check"><input type="checkbox" name="install" value="1">Потрібен монтаж, порахуйте окремо</label>
     <label class="field"><span>Коментар</span><textarea class="input" name="comment" maxlength="1000"></textarea></label>
     <label class="trap" aria-hidden="true">Сайт<input name="website" tabindex="-1" autocomplete="off"></label>
     <button class="btn btn-wide">Замовити</button><p class="hint">Менеджер зателефонує, підтвердить наявність і вартість доставки. Оплата після підтвердження. Надсилаючи форму, ви погоджуєтесь з <a href="/privacy">політикою конфіденційності</a>.</p><div role="status" data-status></div></form>`;
@@ -36,9 +38,10 @@ function basket(all) {
   lines.addEventListener('click', (e) => { const id = e.target.closest('li')?.dataset.id, step = e.target.closest('[data-step]'); if (e.target.closest('.drop')) { cart.drop(id); draw(); } if (step) { cart.set(id, cart.all().find((i) => i.id === id).qty + Number(step.dataset.step)); draw(); $(`li[data-id="${CSS.escape(id)}"] [data-step="${step.dataset.step}"]`, lines)?.focus(); } });
   lines.addEventListener('change', (e) => { cart.set(e.target.closest('li').dataset.id, Math.trunc(Number(e.target.value)) || 1); draw(); });
   form.elements.delivery.addEventListener('change', (e) => { $('[data-city]', form).hidden = e.target.value === 'pickup'; });
+  form.elements.payment.addEventListener('change', (e) => { $('[data-company]', form).hidden = e.target.value !== 'invoice'; });
   wireLead(form, {
     payload: () => ({ items: cart.all() }),
-    summary: () => `Доставка: ${form.elements.delivery.selectedOptions[0].text}\nОплата: ${form.elements.payment.selectedOptions[0].text}\n\n${items().map((i) => `${i.p.title}: ${i.qty} × ${i.p.price ? money(i.p.price) : 'ціна за запитом'}`).join('\n')}\nРазом: ${money(total(items()))}`,
+    summary: () => `Доставка: ${form.elements.delivery.selectedOptions[0].text}\nОплата: ${form.elements.payment.selectedOptions[0].text}${form.elements.payment.value === 'invoice' && form.elements.company.value ? `\nКомпанія: ${form.elements.company.value}` : ''}${form.elements.install.checked ? '\nПотрібен монтаж' : ''}\n\n${items().map((i) => `${i.p.title}: ${i.qty} × ${i.p.price ? money(i.p.price) : 'ціна за запитом'}`).join('\n')}\nРазом: ${money(total(items()))}`,
     done: (res) => { cart.clear(); root.className = 'wrap'; root.innerHTML = `<div class="empty"><h2>Замовлення ${esc(res.number)} прийнято</h2><p>Менеджер зателефонує в робочий час: Пн–Пт 9:00–18:00, Сб 10:00–18:00. Підтвердить наявність і вартість доставки.</p><a class="btn" href="/catalog">Повернутися до каталогу</a></div>`; root.scrollIntoView({ block: 'center' }); },
   });
   draw();

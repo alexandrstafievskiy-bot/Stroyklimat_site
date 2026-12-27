@@ -23,13 +23,36 @@ function sync() {
   $$('[data-count]').forEach((el) => { const n = counts[el.dataset.count]; el.textContent = n; el.hidden = !n; });
   const liked = new Set(favs.all());
   $$('[data-fav]').forEach((b) => b.setAttribute('aria-pressed', liked.has(b.dataset.fav)));
+  syncTables();
+}
+
+// Price tables by size: a cell that is in the basket shows its quantity and a minus button.
+function syncTables() {
+  const tables = $$('[data-sizes]');
+  if (!tables.length) return;
+  const inCart = new Map(cart.all().map((i) => [i.id, i.qty]));
+  for (const t of tables) {
+    let n = 0, sum = 0;
+    for (const b of $$('[data-cell]', t)) {
+      const qty = inCart.get(b.dataset.cell) ?? 0, td = b.parentElement;
+      n += qty; sum += qty * Number(b.dataset.price);
+      if (!qty && !td.classList.contains('has')) continue;
+      td.classList.toggle('has', qty > 0);
+      let box = $('.in', td);
+      if (!qty) { box?.remove(); continue; }
+      if (!box) { box = document.createElement('span'); box.className = 'in'; box.innerHTML = '<button class="less" type="button" aria-label="Прибрати одну">−</button><span class="qty-n"></span>'; td.prepend(box); }
+      $('.qty-n', box).textContent = `${qty} шт`; b.dataset.n = qty;
+    }
+    const tally = $('[data-tally]', t);
+    tally.hidden = !n; $('span', tally).textContent = `Вибрано ${n} шт на ${money(sum)}`;
+  }
 }
 
 // Catalog: ~1250 short rows, loaded once and only when a page needs it.
 let pending;
 export function catalog() {
   pending ??= fetch(document.documentElement.dataset.catalog).then((r) => { if (!r.ok) throw new Error(`catalog: HTTP ${r.status}`); return r.json(); })
-    .then((rows) => rows.map(([id, slug, title, price, inStock, photo, file, cat, sub, brand]) => ({ id, slug, title, price, inStock: !!inStock, photo, file, cat, sub, brand, key: fold(`${title} ${brand}`) })))
+    .then((rows) => rows.map(([id, slug, title, price, inStock, photo, file, cat, sub, brand, code, room, inverter, unit]) => ({ id, slug, title, price, inStock: !!inStock, photo, file, cat, sub, brand, code, room, inverter: !!inverter, unit, key: fold(`${title} ${brand} ${code}`) })))
     .catch((e) => { pending = undefined; throw e; });
   return pending;
 }
@@ -46,8 +69,8 @@ export function matcher(query) {
 
 const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20S3.5 15 3.5 9A4.7 4.7 0 0 1 12 6.3 4.7 4.7 0 0 1 20.5 9C20.5 15 12 20 12 20z"/></svg>';
 export function card(p) {
-  const service = p.cat === 'poslugy', buy = p.price && !service;
-  return `<li class="good"><button class="heart" type="button" data-fav="${esc(p.id)}" aria-pressed="${favs.all().includes(p.id)}" aria-label="Додати в обране: ${esc(p.title)}">${HEART}</button><div class="pic"><img src="${esc(photo(p, 300))}" alt="" width="300" height="300" loading="lazy"></div><h3><a href="/product/${esc(p.slug)}">${esc(p.title)}</a></h3>${service ? '' : `<p class="stock${p.inStock ? '' : ' wait'}">${p.inStock ? 'В наявності' : 'Під замовлення'}</p>`}<div class="buy">${p.price ? `<span class="price num">${service ? 'від ' : ''}${money(p.price)}</span>` : `<span class="price ask">${service ? 'Ціна за розрахунком' : 'Ціна за запитом'}</span>`}${buy ? `<button class="btn" type="button" data-add="${esc(p.id)}">В кошик</button>` : `<button class="btn" type="button" data-ask="${esc(p.id)}" data-title="${esc(p.title)}">${service ? 'Замовити' : 'Запитати'}</button>`}</div></li>`;
+  const service = p.cat === 'poslugy', buy = p.price && !service, spec = [p.room && `на кімнату ${p.room} м²`, p.inverter && 'інвертор'].filter(Boolean).join(', ');
+  return `<li class="good"><button class="heart" type="button" data-fav="${esc(p.id)}" aria-pressed="${favs.all().includes(p.id)}" aria-label="Додати в обране: ${esc(p.title)}">${HEART}</button><div class="pic"><img src="${esc(photo(p, 300))}" alt="" width="300" height="300" loading="lazy"></div><p class="state">${service ? '<span>Послуга</span>' : `<b${p.inStock ? '' : ' class="wait"'}>${p.inStock ? 'В наявності' : 'Під замовлення'}</b>`}<span class="num">Код ${esc(p.code)}</span></p><h3><a href="/product/${esc(p.slug)}">${esc(p.title)}</a></h3>${spec ? `<p class="spec">${spec}</p>` : ''}<div class="buy">${p.price ? `<span class="price num">${service ? 'від ' : ''}${money(p.price)}${p.unit ? `<small>/${esc(p.unit)}</small>` : ''}</span>` : `<span class="price ask">${service ? 'Ціна за розрахунком' : 'Ціна за запитом'}</span>`}${buy ? `<button class="btn" type="button" data-add="${esc(p.id)}">В кошик</button>` : `<button class="btn" type="button" data-ask="${esc(p.id)}" data-title="${esc(p.title)}">${service ? 'Замовити' : 'Запитати'}</button>`}</div></li>`;
 }
 
 // Leads
@@ -67,7 +90,7 @@ export function wireLead(form, { payload = () => ({}), summary = () => '', done 
     const button = $('button:not([type="button"])', form), label = button.textContent;
     button.disabled = true; button.textContent = 'Надсилаємо…';
     let res;
-    try { const r = await fetch('/api/lead', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) }); res = await r.json(); } catch { res = { ok: false, message: 'Немає зв’язку з сервером. Зателефонуйте або надішліть заявку листом.' }; }
+    try { const r = await fetch('/api/lead', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data), signal: AbortSignal.timeout?.(25000) }); res = await r.json(); } catch { res = { ok: false, message: 'Немає зв’язку з сервером. Зателефонуйте або надішліть заявку листом.' }; }
     button.disabled = false; button.textContent = label;
     if (res.code === 'not_configured' || res.code === 'delivery') { // could not be sent from here: the visitor's own mail app still can
       say('step', `<p>${esc(res.message)}</p><a class="btn btn-wide" href="${esc(letter(data, summary()))}">Відкрити готовий лист</a><p>Або зателефонуйте: <a href="${PHONE.href}">${PHONE.text}</a></p>`);
@@ -99,9 +122,13 @@ document.addEventListener('click', (e) => {
     if (add.dataset.added) { location.href = '/cart'; return; }
     const input = add.closest('.deal')?.querySelector('[name="qty"]');
     cart.add(add.dataset.add, Math.max(1, Math.trunc(Number(input?.value)) || 1));
-    add.dataset.added = '1'; add.textContent = 'Відкрити кошик';
+    add.dataset.added = '1'; add.textContent = 'У кошику';
     window.gtag?.('event', 'add_to_cart');
   }
+  const cell = e.target.closest('[data-cell]'), less = e.target.closest('.less'), all = e.target.closest('[data-all-sizes]');
+  if (cell) cart.add(cell.dataset.cell);
+  if (less) { const id = less.closest('td').querySelector('[data-cell]').dataset.cell, now = cart.all().find((i) => i.id === id)?.qty ?? 0; if (now > 1) cart.set(id, now - 1); else cart.drop(id); }
+  if (all) { $$('tr[hidden]', all.closest('[data-sizes]')).forEach((r) => { r.hidden = false; }); all.parentElement.remove(); }
   if (fav) favs.toggle(fav.dataset.fav);
   if (q) ask({ type: 'quick', title: 'Замовити', text: q.dataset.title, button: 'Надіслати заявку', payload: () => ({ items: [{ id: q.dataset.ask, qty: q.closest('.deal')?.querySelector('[name="qty"]')?.value ?? 1 }] }), summary: () => q.dataset.title });
   if (step) { const i = $('.deal [name="qty"]'); i.value = Math.max(1, (Number(i.value) || 1) + Number(step.dataset.step)); }

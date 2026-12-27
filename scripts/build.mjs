@@ -13,9 +13,12 @@ const read = (...p) => readFile(at(...p), 'utf8');
 
 await rm(at('dist'), { recursive: true, force: true });
 
-const products = JSON.parse(await read('site', 'site_data', 'catalog.json')).map(normalize);
+// details.json: specifications, price units and descriptions with their tables (scripts/import-details.mjs).
+const details = JSON.parse(await read('site', 'site_data', 'details.json').catch(() => '{"texts":[],"items":{}}'));
+const detailsOf = (raw) => { const d = details.items[/^p(\d+)/.exec(String(raw.id))?.[1]]; return d && { unit: d.u ?? '', attrs: d.a ?? [], blocks: details.texts[d.t] ?? null }; };
+const products = JSON.parse(await read('site', 'site_data', 'catalog.json')).map((raw) => normalize(raw, detailsOf(raw)));
 // Service prices under 1000 ₴ are per-metre rates; shown alone they mislead, so they become "price on calculation".
-for (const p of products) if (p.cat === 'poslugy' && p.price < 1000) p.price = 0;
+for (const p of products) if (p.cat === 'poslugy' && p.price < 1000 && !p.unit) p.price = 0;
 const slugs = new Set(products.map((p) => p.slug));
 if (slugs.size !== products.length) throw new Error('Two products share one address (slug)');
 const listed = [...products].sort((a, b) => (a.cat === 'poslugy') - (b.cat === 'poslugy') || b.inStock - a.inStock || !!b.price - !!a.price);
@@ -26,7 +29,8 @@ const assets = {
   css: await hashed('styles.css', await read('web', 'static', 'styles.css')),
   logo: await hashed('logo.svg', await read('web', 'static', 'logo.svg')),
   og: await hashed('og.png', await readFile(at('web', 'static', 'og.png')).catch(() => read('web', 'static', 'logo.svg'))),
-  catalog: await hashed('catalog.json', JSON.stringify(listed.map((p) => [p.id, p.slug, p.title, p.price, p.inStock ? 1 : 0, p.photos[0][0], p.photos[0][1], p.cat, p.sub, p.brand]))),
+  hero: await hashed('hero.jpg', await readFile(at('web', 'static', 'hero.jpg'))),
+  catalog: await hashed('catalog.json', JSON.stringify(listed.map((p) => [p.id, p.slug, p.title, p.price, p.inStock ? 1 : 0, p.photos[0][0], p.photos[0][1], p.cat, p.sub, p.brand, p.code, p.room, p.inverter ? 1 : 0, p.unit]))),
 };
 const module = async (name, deps = {}) => { let code = await read('web', 'static', name); for (const [from, to] of Object.entries(deps)) code = code.replaceAll(`'./${from}'`, `'${to}'`); return hashed(name, code); };
 assets.app = await module('app.js');
@@ -54,13 +58,16 @@ for (const cat of CATEGORIES) {
 }
 for (const p of products) {
   const near = (x) => Math.abs(Math.log((x.price || 1) / (p.price || 1)));
-  const similar = listed.filter((x) => x !== p && x.cat === p.cat && x.sub === p.sub).sort((a, b) => near(a) - near(b)).slice(0, 4);
-  await page(`/product/${p.slug}`, T.product({ p, similar, assets }));
+  const similar = listed.filter((x) => x !== p && x.cat === p.cat && x.sub === p.sub).sort((a, b) => near(a) - near(b)).slice(0, 5);
+  const z = p.size, fits = z ? listed.filter((x) => x.size && x !== p && x.size.table === z.table && x.size.part !== z.part && (z.d ? x.size.d === z.d && x.size.outer === z.outer && x.size.steel === z.steel : x.size.a === z.a && x.size.b === z.b)).slice(0, 5) : [];
+  const family = p.size && products.filter((x) => x.size && x.size.table === p.size.table && x.size.part === p.size.part && x.size.steel === p.size.steel && (p.size.table !== 'round' || x.size.d !== 400 || x === p || x.size.thick !== p.size.thick)).sort((a, b) => (a.size.d ?? a.size.a) - (b.size.d ?? b.size.a) || (a.size.b ?? 0) - (b.size.b ?? 0));
+  await page(`/product/${p.slug}`, T.product({ p, similar, sizes: family, fits, assets }));
 }
 const text = [['about', 'Про компанію', 'ТОВ «БІС 7»: проектування, постачання та монтаж вентиляції й кондиціонування з 2008 року.'], ['delivery', 'Доставка і оплата', 'Доставка Новою Поштою та Meest по Україні, самовивіз у Києві. Передоплата, післяплата, безготівковий рахунок.'], ['returns', 'Повернення та гарантія', 'Повернення й обмін протягом 14 днів, офіційна гарантія виробника.'], ['privacy', 'Політика конфіденційності', 'Які дані збирає STROYKLIMAT і як їх використовує.']];
 for (const [id, title, description] of text) await page(`/${id}`, T.textPage({ path: `/${id}`, title, description, html: await read('web', 'pages', `${id}.html`), assets }));
+await page('/rozrahunok', T.airPage({ assets }));
 await page('/contacts', T.contactsPage({ html: await read('web', 'pages', 'contacts.html'), assets }));
-await page('/testimonials', T.reviewsPage({ reviews, assets }));
+await page('/testimonials', T.reviewsPage({ reviews, products, assets }));
 await page('/cart', T.appPage({ path: '/cart', title: 'Кошик', mount: 'cart', assets, script: assets.cartJs }), false);
 await page('/favorites', T.appPage({ path: '/favorites', title: 'Обране', mount: 'fav', assets, script: assets.cartJs }), false);
 await page('/404', T.notFound({ assets }), false);
