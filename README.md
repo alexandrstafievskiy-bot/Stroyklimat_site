@@ -29,7 +29,15 @@ npm run dev
 - `TELEGRAM_CHAT_ID`: чат, куди надходять заявки
 - `ADMIN_PASSWORD`: новий пароль для `/admin/` (логін будь-який)
 
-Workers & Pages → stroyklimat → Settings → Variables and Secrets → тип Secret.
+Один раз увійти (потрібен Node 22+): `npx wrangler login`. Далі для кожного секрету окремо, значення команда запитає сама:
+
+```bash
+npx wrangler versions secret put ADMIN_PASSWORD
+```
+
+Команда створює нову версію і не публікує її. Щоб версія гілки побачила секрети, її треба зібрати ще раз (новий push).
+
+Після першої публікації цієї версії секрети можна змінювати і в панелі: Workers & Pages → stroyklimat → Settings → Variables and Secrets. Не плутати з розділом Build → Variables and secrets: звідти сайт їх не бачить.
 
 Папка `site/` більше не публікується: з неї беруться лише каталог і адмінка.
 
