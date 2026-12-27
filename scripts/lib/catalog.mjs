@@ -225,7 +225,7 @@ export function normalize(raw, details) {
     brand: cat === 'poslugy' ? '' : brandOf(title),
     photos: photos(raw.images),
     description: cleanDescription(raw.description),
-    unit: details?.unit ?? '',
+    unit: cat === 'poslugy' ? (details?.unit ?? '') : '', // goods are priced per piece
     attrs: details?.attrs ?? [],
     blocks: details?.blocks ?? null,
     own, // the product's own column or line in the maker's tables

@@ -29,7 +29,6 @@ const assets = {
   css: await hashed('styles.css', await read('web', 'static', 'styles.css')),
   logo: await hashed('logo.svg', await read('web', 'static', 'logo.svg')),
   og: await hashed('og.png', await readFile(at('web', 'static', 'og.png')).catch(() => read('web', 'static', 'logo.svg'))),
-  hero: await hashed('hero.jpg', await readFile(at('web', 'static', 'hero.jpg'))),
   catalog: await hashed('catalog.json', JSON.stringify(listed.map((p) => [p.id, p.slug, p.title, p.price, p.inStock ? 1 : 0, p.photos[0][0], p.photos[0][1], p.cat, p.sub, p.brand, p.code, p.room, p.inverter ? 1 : 0, p.unit]))),
 };
 const module = async (name, deps = {}) => { let code = await read('web', 'static', name); for (const [from, to] of Object.entries(deps)) code = code.replaceAll(`'./${from}'`, `'${to}'`); return hashed(name, code); };
