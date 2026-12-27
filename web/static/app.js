@@ -179,3 +179,6 @@ $$('main form[data-lead]').forEach((f) => { if (f.dataset.lead !== 'order') wire
 window.addEventListener('storage', sync);
 window.addEventListener('pageshow', sync);
 sync();
+
+// The home page keeps the search row folded; the magnifier opens it.
+$('[data-look]')?.addEventListener('click', (e) => { e.preventDefault(); const open = document.body.classList.toggle('finding'); e.currentTarget.setAttribute('aria-expanded', open); if (open) q.focus(); });

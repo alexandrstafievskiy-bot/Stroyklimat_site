@@ -1,15 +1,17 @@
 // Page templates. Plain functions that return HTML strings; no framework.
 import { CATEGORIES, photoUrl, ROOM_STEPS, roomStep } from '../scripts/lib/catalog.mjs';
 import { chimneyTables, rectTable, roundTable } from './tables.mjs';
-import { ROOMS } from './static/calc.js';
+import { calculate, ROOMS } from './static/calc.js';
+import { building } from './building.mjs';
 
 export const SITE = 'https://stroyklimat.com';
 export const SHOP = {
   legal: 'ТОВ «БІС 7»', phone: '+380509735955', phoneText: '050 973-59-55', email: 'denis_bis@ukr.net',
   street: 'проспект Відрадний, 95Г, офіс 428', zip: '03068', hours: 'Пн–Пт 9:00–18:00, Сб 10:00–18:00',
 };
-const SHORT = { kondytsionery: 'Кондиціонери', ustanovky: 'Установки', ventylyatory: 'Вентилятори', povitrovody: 'Повітроводи', dymohody: 'Димоходи', opalennya: 'Опалення', poslugy: 'Послуги' };
-const INFO = [['/delivery', 'Доставка і оплата'], ['/testimonials', 'Відгуки'], ['/about', 'Про нас'], ['/contacts', 'Контакти']];
+const SHORT = { kondytsionery: 'Кондиціонери', ustanovky: 'Установки', ventylyatory: 'Вентилятори', povitrovody: 'Повітроводи', dymohody: 'Димоходи', 'shum-filtry': 'Шумоглушники', opalennya: 'Опалення', volohist: 'Осушення' };
+const MENU = [['/catalog', 'Каталог'], ['/catalog/poslugy', 'Послуги'], ['/rozrahunok', 'Розрахунок повітря'], ['/delivery', 'Доставка і оплата'], ['/about', 'Про нас'], ['/contacts', 'Контакти']];
+const INFO = [['/delivery', 'Доставка і оплата'], ['/returns', 'Повернення та гарантія'], ['/testimonials', 'Відгуки'], ['/about', 'Про нас'], ['/contacts', 'Контакти'], ['/privacy', 'Конфіденційність']];
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const money = (n) => `${n.toLocaleString('uk-UA')} ₴`;
@@ -19,7 +21,7 @@ const ld = (o) => `<script type="application/ld+json">${JSON.stringify(o).replac
 const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20S3.5 15 3.5 9A4.7 4.7 0 0 1 12 6.3 4.7 4.7 0 0 1 20.5 9C20.5 15 12 20 12 20z"/></svg>';
 
 const LINE = 'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"';
-export const ICON = { heart: `<svg ${LINE}><path d="M12 20S3.5 15 3.5 9A4.7 4.7 0 0 1 12 6.3 4.7 4.7 0 0 1 20.5 9C20.5 15 12 20 12 20z"/></svg>`, cart: `<svg ${LINE}><path d="M3 4h2.5l2 11h10.5l2-8H6.5"/><circle cx="9" cy="19" r="1.5"/><circle cx="16.5" cy="19" r="1.5"/></svg>` };
+const ICON = { heart: `<svg ${LINE}><path d="M12 20S3.5 15 3.5 9A4.7 4.7 0 0 1 12 6.3 4.7 4.7 0 0 1 20.5 9C20.5 15 12 20 12 20z"/></svg>`, look: `<svg ${LINE}><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.4 15.4L21 21"/></svg>`, cart: `<svg ${LINE}><path d="M3 4h2.5l2 11h10.5l2-8H6.5"/><circle cx="9" cy="19" r="1.5"/><circle cx="16.5" cy="19" r="1.5"/></svg>` };
 export const priceHtml = (p) => (p.price ? `<span class="price num">${p.cat === 'poslugy' ? 'від ' : ''}${money(p.price)}${p.unit ? `<small>/${esc(p.unit)}</small>` : ''}</span>` : `<span class="price ask">${p.cat === 'poslugy' ? 'Ціна за розрахунком' : 'Ціна за запитом'}</span>`);
 const stateHtml = (p) => `<p class="state">${p.cat === 'poslugy' ? '<span>Послуга</span>' : `<b${p.inStock ? '' : ' class="wait"'}>${p.inStock ? 'В наявності' : 'Під замовлення'}</b>`}<span class="num">Код ${p.code}</span></p>`;
 export const specLine = (p) => [p.room && `на кімнату ${p.room} м²`, p.inverter && 'інвертор'].filter(Boolean).join(', ');
@@ -31,7 +33,8 @@ const buyButton = (p) => (buyable(p)
 export const card = (p, lazy = true) => `<li class="good"><button class="heart" type="button" data-fav="${esc(p.id)}" aria-pressed="false" aria-label="Додати в обране: ${esc(p.title)}">${HEART}</button><div class="pic"><img src="${photoUrl(p.photos[0], 300)}" alt="" width="300" height="300"${lazy ? ' loading="lazy"' : ''}></div>${stateHtml(p)}<h3><a href="/product/${p.slug}">${esc(p.title)}</a></h3>${specLine(p) ? `<p class="spec">${specLine(p)}</p>` : ''}<div class="buy">${priceHtml(p)}${buyButton(p)}</div></li>`;
 
 export function layout({ path, title, description, body, assets, image, schema = [], noindex, script, attrs = '' }) {
-  const here = (href) => (path === href || (href !== '/' && path.startsWith(`${href}/`)) ? ' aria-current="page"' : '');
+  const under = (href) => path === href || path.startsWith(`${href}/`);
+  const here = (href) => (under(href) && !(href === '/catalog' && under('/catalog/poslugy')) ? ' aria-current="page"' : '');
   return `<!doctype html>
 <html lang="uk" data-catalog="${assets.catalog}">
 <head>
@@ -45,7 +48,7 @@ ${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" hr
 <meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(description)}"><meta property="og:url" content="${SITE}${path}"><meta property="og:image" content="${image ?? `${SITE}${assets.og}`}">
 <link rel="icon" type="image/svg+xml" href="${assets.logo}">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Arsenal:wght@700&family=Fira+Sans+Condensed:wght@400;700&family=Fira+Sans:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Arsenal:wght@700&family=Fira+Sans+Condensed:wght@400;700&family=Fira+Sans:wght@400;500;700&family=STIX+Two+Text:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="${assets.css}">
 <script type="module" src="${assets.app}"></script>
 ${script ? `<script type="module" src="${script}"></script>` : ''}
@@ -54,20 +57,22 @@ ${schema.map(ld).join('\n')}
 <body${attrs}>
 <a class="skip" href="#main">До змісту</a>
 <header class="top"><div class="wrap top-row">
-  <a class="logo" href="/"><img src="${assets.logo}" alt="" width="40" height="40">STROYKLIMAT</a>
+  <a class="logo" href="/"><img src="${assets.logo}" alt="" width="38" height="38">STROYKLIMAT</a>
+  <nav class="menu" aria-label="Головне меню"><ul>${MENU.map(([h, n]) => `<li><a href="${h}"${here(h)}>${n}</a></li>`).join('')}<li class="phone-only"><a href="/favorites">Обране</a></li></ul></nav>
+  <a class="call num" href="tel:${SHOP.phone}">${SHOP.phoneText}</a>
+  <div class="tools"><a class="look" href="/catalog" data-look>${ICON.look}<span class="sr">Пошук</span></a><a class="liked" href="/favorites">${ICON.heart}<span class="sr">Обране</span><i data-count="fav" hidden></i></a><a href="/cart">${ICON.cart}<span>Кошик</span><i data-count="cart" hidden></i></a></div>
+</div><div class="sub"><div class="wrap sub-row">
+  <ul class="cats">${Object.entries(SHORT).map(([id, n]) => `<li><a href="/catalog/${id}"${here(`/catalog/${id}`)}>${n}</a></li>`).join('')}</ul>
   <div class="find"><form action="/catalog" role="search"><label class="sr" for="q">Пошук товарів</label><input class="input" id="q" name="q" type="search" placeholder="Назва, модель або код товару" autocomplete="off" maxlength="80"><button>Знайти</button></form><div class="suggest" hidden></div></div>
-  <a class="call" href="tel:${SHOP.phone}"><b class="num">${SHOP.phoneText}</b><span>Денис, ${SHOP.hours}</span></a>
-  <div class="tools"><a href="/favorites">${ICON.heart}Обране<i data-count="fav" hidden></i></a><a href="/cart">${ICON.cart}Кошик<i data-count="cart" hidden></i></a></div>
-</div></header>
-<nav class="nav" aria-label="Головне меню"><div class="wrap"><ul><li><a href="/catalog"${path === '/catalog' ? ' aria-current="page"' : ''}>Весь каталог</a></li>${Object.entries(SHORT).map(([id, n]) => `<li><a href="/catalog/${id}"${here(`/catalog/${id}`)}>${n}</a></li>`).join('')}</ul><ul class="info">${INFO.map(([h, n]) => `<li><a href="${h}"${here(h)}>${n}</a></li>`).join('')}<li class="phone-only"><a href="/favorites">Обране</a></li></ul></div></nav>
+</div></div></header>
 <main id="main">
 ${body}
 </main>
 <footer class="foot"><div class="wrap">
-  <div><a class="tel num" href="tel:${SHOP.phone}">${SHOP.phoneText}</a><p><a href="mailto:${SHOP.email}">${SHOP.email}</a></p><p>${SHOP.legal}<br>Київ, ${SHOP.street}</p></div>
-  <ul>${CATEGORIES.slice(0, 6).map((c) => `<li><a href="/catalog/${c.id}">${c.name}</a></li>`).join('')}</ul>
-  <ul>${CATEGORIES.slice(6, 10).map((c) => `<li><a href="/catalog/${c.id}">${c.name}</a></li>`).join('')}<li><a href="/rozrahunok">Розрахунок повітря</a></li></ul>
-  <ul>${[...INFO, ['/returns', 'Повернення та гарантія'], ['/privacy', 'Конфіденційність']].map(([h, n]) => `<li><a href="${h}">${n}</a></li>`).join('')}</ul>
+  <div><a class="tel num" href="tel:${SHOP.phone}">${SHOP.phoneText}</a><p>${SHOP.hours}</p><p><a href="mailto:${SHOP.email}">${SHOP.email}</a></p><p>${SHOP.legal}, ЄДРПОУ 35730555<br>Київ, ${SHOP.street}</p></div>
+  <ul>${CATEGORIES.slice(0, 5).map((c) => `<li><a href="/catalog/${c.id}">${c.name}</a></li>`).join('')}</ul>
+  <ul>${CATEGORIES.slice(5, 10).map((c) => `<li><a href="/catalog/${c.id}">${c.name}</a></li>`).join('')}<li><a href="/rozrahunok">Розрахунок повітря</a></li></ul>
+  <ul>${INFO.map(([h, n]) => `<li><a href="${h}">${n}</a></li>`).join('')}</ul>
   <p class="legal">© ${new Date().getFullYear()} STROYKLIMAT</p>
 </div></footer>
 </body>
@@ -79,7 +84,7 @@ const business = { '@context': 'https://schema.org', '@type': 'HVACBusiness', na
 const crumbs = (list) => `<nav class="crumbs wrap" aria-label="Шлях"><ol><li><a href="/">Головна</a></li>${list.map(([h, n], i) => `<li>${i === list.length - 1 ? `<span aria-current="page">${esc(n)}</span>` : `<a href="${h}">${esc(n)}</a>`}</li>`).join('')}</ol></nav>`;
 const crumbsLd = (list) => ({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [['/', 'Головна'], ...list].map(([h, n], i) => ({ '@type': 'ListItem', position: i + 1, name: n, item: SITE + h })) });
 
-export const leadForm = (type, { comment = true, button = 'Передзвоніть мені' } = {}) => `<form class="form" data-lead="${type}" novalidate>
+const leadForm = (type, { comment = true, button = 'Передзвоніть мені' } = {}) => `<form class="form" data-lead="${type}" novalidate>
   <label class="field"><span>Телефон</span><input class="input" name="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="050 123 45 67" required></label>
   <label class="field"><span>Ім’я</span><input class="input" name="name" autocomplete="name" maxlength="80"></label>
   ${comment ? '<label class="field"><span>Що потрібно</span><textarea class="input" name="comment" maxlength="1000" placeholder="Витяжка для кухні 40 м², піцерія, Позняки"></textarea></label>' : ''}
@@ -92,39 +97,37 @@ export const leadForm = (type, { comment = true, button = 'Передзвоні�
 const roomPicks = Object.entries(ROOMS).map(([id, r]) => `<label><input type="radio" name="room" value="${id}"${id === 'cafe' ? ' checked' : ''}><span class="chip">${r.name}</span></label>`).join('');
 const sliders = '<div class="slides"><label><span class="slide-head">Площа <output data-out="area"></output></span><input type="range" name="area" min="10" max="400" step="5" value="80"></label><label><span class="slide-head">Висота стелі <output data-out="height"></output></span><input type="range" name="height" min="2.4" max="6" step="0.1" value="3"></label></div>';
 
+const said = (r) => `<figure><blockquote>${esc(r.text)}</blockquote><figcaption>${esc(r.name)}, ${esc(r.date)}${r.goods ? `. ${esc(r.goods)}` : ''}</figcaption></figure>`;
+
+/** The home page: the building in section is the menu, then air norms, stages of work, goods. */
 export function home({ products, assets, reviews }) {
-  const inCat = (id) => products.filter((p) => p.cat === id);
-  const rooms = ROOM_STEPS.map((step) => { const list = products.filter((p) => p.sub === 'split' && roomStep(p.room) === step); const best = list.filter((p) => p.inStock && p.price && p.brand).sort((a, b) => a.price - b.price)[0]; return { step, n: list.length, best }; });
-  const units = []; for (const p of inCat('ustanovky').filter((x) => x.inStock && x.price && x.brand)) if (!units.some((u) => u.brand === p.brand)) units.push(p);
-  const service = (re) => products.find((p) => p.cat === 'poslugy' && re.test(p.slug));
-  const sites = [/restoranov/, /fitnes/, /parkingov/, /shkol/, /proizvodstvennyh/, /ofisnyh/].map(service).filter(Boolean);
-  const body = `<section class="hero" data-hero><div class="wrap">
-  <h1>Вентиляція та&nbsp;кондиціонери з&nbsp;монтажем</h1>
-  <form class="calc" aria-label="Розрахунок повітря для приміщення"><fieldset class="pick"><legend>Скільки повітря потрібно вашому приміщенню?</legend>${roomPicks}</fieldset>${sliders}</form>
-  <div class="plan"></div>
-  <dl class="out"><div><dt>Повітря, приплив і витяжка</dt><dd class="num"><span data-out="air"></span> <small>м³/год</small></dd></div><div><dt>Магістральний повітровід</dt><dd class="num"><span data-out="duct"></span> <small>мм</small></dd></div><div><dt>Охолодження</dt><dd class="num"><span data-out="cold"></span> <small>кВт</small></dd></div><button class="btn" type="button" data-calc>Підібрати обладнання</button><p data-out="rule"></p></dl>
-</div></section>
-<div class="wrap terms"><p><b>Відправка</b> за 1–2 робочі дні після оплати</p><p><b>Самовивіз</b> просп. Відрадний, 95Г</p><p><b>Для компаній</b> рахунок з ПДВ або без</p><p><b>Повернення</b> 14 днів</p></div>
+  const service = (code) => { const p = products.find((x) => String(x.code) === String(code)); if (!p) throw new Error(`Home page: no service ${code}`); return p; };
+  const from = (p) => (p.price ? `від ${money(p.price)}` : 'за розрахунком');
+  const zone = (name, code) => { const p = service(code); return { name, href: `/product/${p.slug}`, price: from(p) }; };
+  const zones = { office: zone('Офіс', 2542763897), clinic: zone('Клініка', 2542763901), gym: zone('Фітнес-клуб', 2542763903), kitchen: zone('Кухня', 2542763932), cafe: zone('Ресторан', 2542763880), parking: zone('Паркінг', 2542763899), pool: zone('Басейн', 2542763907), hall: zone('Цех', 2542763898) };
+  const steps = [['Проект', 'Рахуємо повітря, підбираємо переріз повітроводів і готуємо креслення.', 'Проект вентиляції промислової кухні', 2844114291], ['Обладнання', 'Постачаємо установки, вентилятори, кондиціонери й повітроводи з власного каталогу.', 'Підбір установки з рекуперацією', 2542763905], ['Монтаж', 'Працюють власні монтажні бригади, у Києві та області.', 'Монтаж припливно-витяжної установки', 2542763893], ['Запуск', 'Налаштовуємо витрату повітря й автоматику.', 'Пусконалагодження', 2542763934], ['Сервіс', 'Міняємо фільтри, обслуговуємо установки й вентилятори.', 'Сервіс установки', 2542763896]];
+  const goods = CATEGORIES.filter((c) => c.id !== 'poslugy' && c.id !== 'inshe').map((c) => ({ c, list: products.filter((p) => p.cat === c.id) })).filter((x) => x.list.length);
+  const face = { kondytsionery: 'cassette', volohist: 'clean', opalennya: 'curtain', ventylyatory: 'duct', dymohody: 'tee', 'shum-filtry': 'filter', avtomatyka: 'drive' };
+  const shot = ({ c, list }) => photoUrl((list.find((p) => p.sub === face[c.id] && p.price) ?? list[0]).photos[0], 300);
+  const total = products.filter((p) => p.cat !== 'poslugy').length;
+  const body = `<section class="cut"><div class="wrap"><h1>Проектуємо й&nbsp;монтуємо вентиляцію будівель</h1><p>З 2008 року, понад 500 об’єктів. Натисніть на приміщення, щоб побачити рішення й ціну.</p></div>
+<div class="draw">${building(zones, 'wide')}${building(zones, 'tall')}</div>
+<p class="wrap key"><span class="in">Свіже повітря</span><span class="ex">Витяжка</span></p></section>
 
-<section class="wrap block"><div class="block-head"><h2>${goodsWord(products.filter((p) => p.cat !== 'poslugy').length)} і монтаж</h2><a href="/catalog">Відкрити весь каталог</a></div>
-<ul class="dir">${CATEGORIES.map((c) => { const list = inCat(c.id); if (!list.length) return ''; const subs = Object.entries(c.subs).map(([k, n]) => [k, n, list.filter((p) => p.sub === k).length]).filter((x) => x[2]).sort((x, y) => y[2] - x[2]).slice(0, 4); return `<li><img src="${photoUrl(list.find((p) => p.sub === (c.id === 'volohist' ? 'dry' : subs[0]?.[0]) && p.price)?.photos[0] ?? list[0].photos[0], 200)}" alt="" width="84" height="84" loading="lazy"><h3><a href="/catalog/${c.id}">${c.name}</a></h3><span class="num">${list.length}</span><p>${subs.map(([k, n]) => `<a href="/catalog/${c.id}/${k}">${n}</a>`).join(', ')}</p></li>`; }).join('')}</ul></section>
+<section class="wrap norms"><div><h2>Скільки повітря потрібно</h2><p>Орієнтир для приміщення 100 м² зі стелею 3 м. Точні значення дає проект.</p><p><a class="btn" href="/rozrahunok">Порахувати своє</a></p></div>
+<table><thead><tr><th scope="col">Приміщення</th><th scope="col">Обмінів на годину</th><th scope="col">Повітря, м³/год</th><th scope="col">Повітровід</th></tr></thead><tbody>${Object.entries(ROOMS).map(([id, r]) => { const c = calculate(id, 100, 3); return `<tr><th scope="row">${r.name}</th><td class="num">${r.rate}</td><td class="num">${c.air.toLocaleString('uk-UA')}</td><td class="num">ø${c.duct}</td></tr>`; }).join('')}</tbody></table></section>
 
-<section class="wrap block" id="rozmiry"><div class="block-head"><h2>Повітроводи за діаметром</h2><p>Натисніть на ціну, і деталь буде в кошику.</p></div>${roundTable(products, { limit: 9 })}</section>
+<section class="wrap path"><h2>Від проекту до сервісу</h2><ol>${steps.map(([t, d, n, c]) => { const p = service(c); return `<li><h3>${t}</h3><p>${d}</p><p class="ex-pr"><a href="/product/${p.slug}">${n}</a> <span class="num">${from(p)}</span></p></li>`; }).join('')}</ol></section>
 
-<section class="band"><div class="wrap"><div class="block-head"><h2>Кондиціонер на вашу кімнату</h2><p>Під кожною площею найдешевша модель, що є в наявності.</p></div>
-<div class="rooms">${rooms.map(({ step, n, best }) => `<div class="room"><a class="area" href="/catalog/kondytsionery/split?room=${step}" style="width:${Math.round(Math.sqrt(step) * 13.6)}px;height:${Math.round(Math.sqrt(step) * 13.6)}px">${step} м²</a><div><p class="more-in"><a href="/catalog/kondytsionery/split?room=${step}">${n} ${plural(n, 'модель', 'моделі', 'моделей')}</a></p><ul>${best ? card(best) : ''}</ul></div></div>`).join('')}</div></div></section>
+<section class="views"><figure><img src="https://images.prom.ua/6554121233_montazh-povitrovodiv-kiyiv.jpg" alt="Венткамера з круглими повітроводами" width="1280" height="626" loading="lazy"></figure><figure><img src="https://images.prom.ua/2368909628_2368909628.jpg" alt="Зовнішні блоки мультизональної системи на даху" width="1931" height="806" loading="lazy"></figure></section>
 
-<section class="wrap block"><div class="block-head"><h2>Рішення для об’єктів</h2><a href="/catalog/poslugy">Усі послуги й ціни</a></div><ul class="sites">${sites.map((p) => `<li><a href="/product/${p.slug}"><img src="${photoUrl(p.photos[0], 640)}" alt="" width="640" height="384" loading="lazy"><h3>${esc(p.title)}</h3>${p.price ? `<p class="num">від ${money(p.price)}${p.unit ? `/${esc(p.unit)}` : ''}</p>` : ''}</a></li>`).join('')}</ul></section>
+<section class="wrap stock"><div class="block-head"><h2>Каталог обладнання</h2><a href="/catalog">Усі ${goodsWord(total)}</a></div><ul>${goods.map((x) => `<li><span class="im"><img src="${shot(x)}" alt="" width="104" height="104" loading="lazy"></span><div><h3><a href="/catalog/${x.c.id}">${x.c.name}</a></h3><p>${Object.entries(x.c.subs).filter(([k]) => x.list.some((p) => p.sub === k)).slice(0, 4).map(([k, n]) => `<a href="/catalog/${x.c.id}/${k}">${n}</a>`).join(', ')}</p></div></li>`).join('')}</ul></section>
 
-<section class="wrap block"><div class="block-head"><h2>Припливно-витяжні установки</h2><a href="/catalog/ustanovky">Усі установки</a></div><ul class="goods">${units.slice(0, 5).map((p) => card(p)).join('')}</ul></section>
+<section class="wrap quote"><h2 class="sr">Відгук</h2>${said(reviews.find((r) => r.home && /роект/.test(r.goods)) ?? reviews[0])}<p><a href="/testimonials">Більше відгуків</a></p></section>
 
-<section class="reach"><div class="wrap">${reachHtml()}<div class="panel"><h2 style="margin-bottom:16px">Розкажіть про об’єкт</h2>${leadForm('callback')}</div></div></section>
-
-<section class="wrap block" style="padding-bottom:64px"><div class="block-head"><h2>Пишуть після покупки</h2><a href="/testimonials">Більше відгуків</a></div><div class="said">${reviews.filter((r) => r.home).map((r) => reviewHtml(r, products)).join('')}</div></section>`;
-  return layout({ path: '/', title: 'Вентиляція та кондиціонери в Києві: ціни, монтаж | STROYKLIMAT', description: 'Повітроводи за діаметром, кондиціонери за площею кімнати, припливно-витяжні установки, вентилятори, димоходи. Проектування та монтаж у Києві, доставка по Україні.', body, assets, schema: [business, { '@context': 'https://schema.org', '@type': 'WebSite', name: 'STROYKLIMAT', url: SITE }], script: assets.home });
+<section class="reach"><div class="wrap"><div><h2>Надішліть план приміщення</h2><p>Пошта для планів і креслень <a href="mailto:${SHOP.email}">${SHOP.email}</a>. Або залиште телефон, і ми передзвонимо.</p><p><a class="tel num" href="tel:${SHOP.phone}">${SHOP.phoneText}</a><br>Денис, ${SHOP.hours}</p></div><div>${leadForm('callback')}</div></div></section>`;
+  return layout({ path: '/', title: 'Вентиляція та кондиціонери в Києві: проект, обладнання, монтаж | STROYKLIMAT', description: 'Проектуємо й монтуємо вентиляцію офісів, ресторанів, паркінгів і цехів. Повітроводи, установки, кондиціонери та вентилятори з цінами, доставка по Україні.', body, assets, schema: [business, { '@context': 'https://schema.org', '@type': 'WebSite', name: 'STROYKLIMAT', url: SITE }], attrs: ' class="home"' });
 }
-
-const reachHtml = () => `<div><h2>Офіс у Києві</h2><p style="margin-top:12px"><a class="tel num" href="tel:${SHOP.phone}">${SHOP.phoneText}</a></p><dl><div><dt>Відповідає</dt><dd>Денис</dd></div><div><dt>Години</dt><dd>${SHOP.hours}, неділя вихідний</dd></div><div><dt>Адреса</dt><dd>${SHOP.street}, ${SHOP.zip}<br><a href="https://www.google.com/maps/search/?api=1&amp;query=50.419554,30.428255" rel="noopener">Показати на карті</a></dd></div><div><dt>Пошта для планів і креслень</dt><dd><a href="mailto:${SHOP.email}">${SHOP.email}</a></dd></div></dl></div>`;
 
 export const airPage = ({ assets }) => layout({ path: '/rozrahunok', title: 'Розрахунок повітря для приміщення онлайн | STROYKLIMAT', description: 'Скільки повітря потрібно кафе, офісу, кухні чи складу, який діаметр повітроводу й скільки холоду. Безкоштовний розрахунок за площею та висотою стелі.', assets, script: assets.home, schema: [crumbsLd([['/rozrahunok', 'Розрахунок повітря']])], body: `${crumbs([['/rozrahunok', 'Розрахунок повітря']])}<div class="wrap page-head"><h1>Скільки повітря потрібно приміщенню</h1></div>
 <div class="wrap air" data-hero><form class="calc"><fieldset class="pick"><legend>Приміщення</legend>${roomPicks}</fieldset>
@@ -132,7 +135,7 @@ ${sliders}
 <dl class="facts"><div><dt>Повітря</dt><dd><b class="num"><span data-out="air"></span> м³/год</b> на приплив і стільки ж на витяжку</dd></div><div><dt>Магістраль</dt><dd><b class="num"><span data-out="duct"></span> мм</b>, <a data-duct href="/catalog/povitrovody/round">ціни на труби</a></dd></div><div><dt>Охолодження</dt><dd><b class="num"><span data-out="cold"></span> кВт</b></dd></div></dl>
 <p class="hint" data-out="rule"></p><button class="btn" type="button" data-calc>Надіслати розрахунок інженеру</button></form><div class="plan"></div></div>` });
 
-const reviewHtml = (r, products = []) => { const p = r.match && products.find((x) => x.title.includes(r.match)); return `<figure>${p ? `<img src="${photoUrl(p.photos[0], 200)}" alt="" width="76" height="76" loading="lazy">` : ''}<div><blockquote>${esc(r.text)}</blockquote><figcaption>${esc(r.name)}, ${esc(r.date)}${r.goods ? `<br>${p ? `<a href="/product/${p.slug}">${esc(r.goods)}</a>` : esc(r.goods)}` : ''}</figcaption></div></figure>`; };
+const reviewHtml = (r, products = []) => { const p = r.match && products.find((x) => x.title.includes(r.match)); return `<figure>${p ? `<span class="im"><img src="${photoUrl(p.photos[0], 200)}" alt="" width="84" height="84" loading="lazy"></span>` : ''}<div><blockquote>${esc(r.text)}</blockquote><figcaption>${esc(r.name)}, ${esc(r.date)}${r.goods ? `<br>${p ? `<a href="/product/${p.slug}">${esc(r.goods)}</a>` : esc(r.goods)}` : ''}</figcaption></div></figure>`; };
 
 export const PAGE = 24;
 export function listing({ products, all, cat, sub, assets }) {
@@ -218,7 +221,7 @@ export function product({ p, similar, sizes, fits = [], assets }) {
 ${sizes?.length > 1 ? `<div class="others"><p>${p.size.table === 'rect' ? 'Інший переріз, мм' : 'Інший діаметр, мм'}</p><div class="steps-row num">${sizes.map((x) => `<a class="chip" href="/product/${x.slug}"${x === p ? ' aria-current="page"' : ''}>${x.size.a ? `${x.size.a}×${x.size.b}` : x.size.d}${x.size.d && x.size.thick && sizes.filter((y) => y.size.d === x.size.d).length > 1 ? `<small> ${String(x.size.thick).replace('.', ',')} мм</small>` : ''}</a>`).join('')}</div></div>` : ''}
 <dl class="facts">${specRows(p, []).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}${service ? '<div><dt>Де працюємо</dt><dd>Київ та область, інші міста за домовленістю</dd></div>' : `<div><dt>Доставка</dt><dd>Нова Пошта або Meest за тарифом перевізника. Самовивіз у Києві безкоштовно</dd></div>${p.cat === 'kondytsionery' ? '<div><dt>Монтаж</dt><dd>Позначте в кошику «Потрібен монтаж», і ми порахуємо його разом із товаром</dd></div>' : ''}<div><dt>Гарантія</dt><dd>Офіційна від виробника. <a href="/returns">Повернення 14 днів</a></dd></div>`}<div><dt>Запитати</dt><dd><a href="tel:${SHOP.phone}">${SHOP.phoneText}</a>, назвіть код ${p.code}</dd></div></dl></div>
 ${tables.length ? `<div class="about"><h2>Технічні характеристики</h2><dl class="facts wide">${tables.flatMap((o) => o.rows).map(([k, v]) => (v === undefined ? `<div class="sec"><dt>${esc(k)}</dt><dd></dd></div>` : `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`)).join('')}</dl></div>` : ''}${p.blocks?.length || p.description.length ? `<div class="about"><h2>Опис</h2>${p.blocks?.length ? describeBlocks(p.blocks, ownCells) : describe(p.description, p.code)}</div>` : ''}</article>
-${near.length ? `<section class="wrap" style="padding-bottom:64px"><div class="block-head"><h2>${service ? 'Інші послуги' : same ? (p.size.d ? `Ще на діаметр ${p.size.outer ? `${p.size.d}/${p.size.outer}` : p.size.d} мм` : `Ще на переріз ${p.size.a} × ${p.size.b} мм`) : 'Близькі за ціною'}</h2><a href="/catalog/${cat.id}${p.sub ? `/${p.sub}` : ''}">${p.sub ? cat.subs[p.sub] : cat.name}</a></div><ul class="goods">${near.map((x) => card(x)).join('')}</ul></section>` : ''}`;
+${near.length ? `<section class="wrap near"><div class="block-head"><h2>${service ? 'Інші послуги' : same ? (p.size.d ? `Ще на діаметр ${p.size.outer ? `${p.size.d}/${p.size.outer}` : p.size.d} мм` : `Ще на переріз ${p.size.a} × ${p.size.b} мм`) : 'Близькі за ціною'}</h2><a href="/catalog/${cat.id}${p.sub ? `/${p.sub}` : ''}">${p.sub ? cat.subs[p.sub] : cat.name}</a></div><ul class="goods">${near.map((x) => card(x)).join('')}</ul></section>` : ''}`;
   return layout({ path, title: `${p.title}${p.price && !service ? `: ціна ${money(p.price)}` : ''} | STROYKLIMAT`, description: about, body, assets, image: photoUrl(p.photos[0], 640), schema: [goodsLd, crumbsLd(trail)] });
 }
 
