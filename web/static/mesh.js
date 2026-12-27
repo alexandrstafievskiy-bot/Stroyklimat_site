@@ -1,7 +1,7 @@
 // Small mesh builder for the room miniature: boxes with soft edges, cylinders, spheres, hoods.
 // Units are metres, y is up. Colours are given as 0xRRGGBB. No graphics calls here, so it runs in tests too.
 export const STRIDE = 11; // position 3, normal 3, colour 3, material, pattern coordinate
-export const MAT = { matte: 0, duct: 1, steel: 2, glow: 3, wood: 10, tile: 11, carpet: 12, rubber: 13, concrete: 14, walltile: 15 };
+export const MAT = { matte: 0, duct: 1, steel: 2, glow: 3, grid: 10 };
 
 const linear = new Map();
 const rgb = (h) => { let c = linear.get(h); if (!c) { c = [16, 8, 0].map((s) => (((h >> s) & 255) / 255) ** 2.2); linear.set(h, c); } return c; };

@@ -77,6 +77,13 @@ export function draw(room, area, height, res) {
 
 const caption = (area, res) => `Схема приміщення ${area} м² з припливним і витяжним повітроводами діаметром ${res.duct} мм`;
 
+/** Dimension line with end ticks and the size in metres. */
+function measure([x1, y1], [x2, y2], metres, side) {
+  const l = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / l, uy = (y2 - y1) / l, tick = (x, y) => `M${(x - uy * 5).toFixed(1)} ${(y + ux * 5).toFixed(1)}L${(x + uy * 5).toFixed(1)} ${(y - ux * 5).toFixed(1)}`;
+  const [dx, dy, an] = side === 'left' ? [-9, 5, 'end'] : side === 'right' ? [12, 18, 'start'] : [-12, 18, 'end'];
+  return `<path class="d-size" d="M${x1.toFixed(1)} ${y1.toFixed(1)}L${x2.toFixed(1)} ${y2.toFixed(1)}${tick(x1, y1)}${tick(x2, y2)}"/><text class="d-num" x="${((x1 + x2) / 2 + dx).toFixed(1)}" y="${((y1 + y2) / 2 + dy).toFixed(1)}" text-anchor="${an}">${fmt(Math.round(metres * 10) / 10)} м</text>`;
+}
+
 /** Call-outs on shelves, the way ducts are marked on a real drawing. Points are in the 760 × 560 frame. */
 function marks(res, points) {
   const W = 760, size = `ø${res.duct}${res.systems > 1 ? `, ${res.systems} системи` : ''}`;
@@ -92,11 +99,11 @@ export function mount(root, scene3d) {
   const form = root.querySelector('.calc'), plan = root.querySelector('.plan');
   const put = (k, v) => root.querySelectorAll(`[data-out="${k}"]`).forEach((el) => { el.textContent = v; });
   const read = () => [form.elements.room.value, Number(form.elements.area.value), Number(form.elements.height.value)];
-  let scene = null, points = [];
+  let scene = null;
   if (scene3d) {
-    const stage = document.createElement('div'); stage.className = 'stage'; stage.innerHTML = '<svg class="marks" viewBox="0 0 760 560" aria-hidden="true"></svg><p class="turn">Кімнату можна повертати</p>';
+    const stage = document.createElement('div'); stage.className = 'stage'; stage.innerHTML = '<svg class="marks" viewBox="0 0 760 560" aria-hidden="true"></svg>';
     const over = stage.firstChild, flat = () => { scene = null; stage.remove(); update(); };
-    scene = scene3d(stage, (list) => { points = list.map(([k, x, y]) => [k, x * 760, y * 560]); over.innerHTML = marks(calculate(...read()), points); }, flat);
+    scene = scene3d(stage, (view) => { const px = ([x, y]) => [x * 760, y * 560]; over.innerHTML = view.sizes.map(([p, q, v, side]) => measure(px(p), px(q), v, side)).join('') + marks(calculate(...read()), [['ex', ...px(view.ex)], ['in', ...px(view.in)]]); }, flat);
     if (scene) { plan.replaceChildren(stage); scene.canvas.setAttribute('role', 'img'); }
   }
   function update() {
