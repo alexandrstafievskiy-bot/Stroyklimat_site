@@ -71,28 +71,43 @@ export function draw(room, area, height, res) {
   g += run(b * .26, 'in') + run(b * .74, 'ex');
   g += line('d-front', [a, 0, h], [a, b, h], [0, b, h]) + line('d-front', [a, b, h], [a, b, 0]);
 
-  // Call-outs on shelves, the way ducts are marked on a real drawing.
-  const size = `ø${res.duct}${res.systems > 1 ? `, ${res.systems} системи` : ''}`;
+  g += marks(res, [['ex', ...P(a * .1, b * .74, z)], ['in', ...P(a * .8, b * .26, z)]]);
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${caption(area, res)}" style="--pace:${(1.9 - Math.min(1.2, res.rate * .08)).toFixed(2)}s">${g}</svg>`;
+}
+
+const caption = (area, res) => `Схема приміщення ${area} м² з припливним і витяжним повітроводами діаметром ${res.duct} мм`;
+
+/** Call-outs on shelves, the way ducts are marked on a real drawing. Points are in the 760 × 560 frame. */
+function marks(res, points) {
+  const W = 760, size = `ø${res.duct}${res.systems > 1 ? `, ${res.systems} системи` : ''}`;
   const tag = (mark, kind, [x, y], left) => {
     const sx = left ? 8 : W - 8, ex = left ? 188 : W - 188, an = left ? 'start' : 'end';
     return `<path class="d-lead" d="M${sx} 44H${ex}L${x.toFixed(1)} ${y.toFixed(1)}"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.5" fill="var(--ink)"/><text class="d-text" x="${sx}" y="34" text-anchor="${an}"><tspan class="d-mark" fill="var(--${kind})">${mark}</tspan> ${size}</text><text class="d-text" x="${sx}" y="66" text-anchor="${an}">${fmt(res.air)} м³/год</text>`;
   };
-  g += tag('В1', 'exhaust', P(a * .1, b * .74, z), true) + tag('П1', 'supply', P(a * .8, b * .26, z), false);
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Схема приміщення ${area} м² з припливним і витяжним повітроводами діаметром ${res.duct} мм" style="--pace:${(1.9 - Math.min(1.2, res.rate * .08)).toFixed(2)}s">${g}</svg>`;
+  return points.map(([kind, x, y]) => (kind === 'ex' ? tag('В1', 'exhaust', [x, y], true) : tag('П1', 'supply', [x, y], false))).join('');
 }
 
-export function mount(root) {
+/** scene3d (from room3d.js) is optional: without it, or without WebGL, the flat drawing is shown. */
+export function mount(root, scene3d) {
   const form = root.querySelector('.calc'), plan = root.querySelector('.plan');
   const put = (k, v) => root.querySelectorAll(`[data-out="${k}"]`).forEach((el) => { el.textContent = v; });
-  const update = () => {
-    const room = form.elements.room.value, area = Number(form.elements.area.value), height = Number(form.elements.height.value);
+  const read = () => [form.elements.room.value, Number(form.elements.area.value), Number(form.elements.height.value)];
+  let scene = null, points = [];
+  if (scene3d) {
+    const stage = document.createElement('div'); stage.className = 'stage'; stage.innerHTML = '<svg class="marks" viewBox="0 0 760 560" aria-hidden="true"></svg><p class="turn">Кімнату можна повертати</p>';
+    const over = stage.firstChild, flat = () => { scene = null; stage.remove(); update(); };
+    scene = scene3d(stage, (list) => { points = list.map(([k, x, y]) => [k, x * 760, y * 560]); over.innerHTML = marks(calculate(...read()), points); }, flat);
+    if (scene) { plan.replaceChildren(stage); scene.canvas.setAttribute('role', 'img'); }
+  }
+  function update() {
+    const [room, area, height] = read();
     const res = calculate(room, area, height);
-    plan.innerHTML = draw(room, area, height, res);
+    if (scene) { scene.set(room, area, height, res); scene.canvas.setAttribute('aria-label', caption(area, res)); } else plan.innerHTML = draw(room, area, height, res);
     put('area', `${fmt(area)} м²`); put('height', `${fmt(height)} м`);
     put('air', fmt(res.air)); put('duct', `ø${res.duct}`); put('cold', fmt(res.cold));
     put('rule', `${fmt(area)} м² × ${fmt(height)} м × ${res.rate} ${res.rate === 1 ? 'обмін' : res.rate < 5 ? 'обміни' : 'обмінів'} повітря на годину. ${res.systems > 1 ? `Потрібно кілька систем: ${res.systems}. ` : ''}Орієнтовний розрахунок: точні значення дає проект.`);
     root.querySelector('[data-calc]').dataset.calc = `${ROOMS[room].name}, ${area} м², стеля ${height} м: ${res.air} м³/год, ø${res.duct}${res.systems > 1 ? ` × ${res.systems}` : ''}, холод ${res.cold} кВт`;
-  };
+  }
   form.addEventListener('input', update);
   form.addEventListener('submit', (e) => e.preventDefault());
   update();

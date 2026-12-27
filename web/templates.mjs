@@ -45,7 +45,7 @@ ${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" hr
 <meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(description)}"><meta property="og:url" content="${SITE}${path}"><meta property="og:image" content="${image ?? `${SITE}${assets.og}`}">
 <link rel="icon" type="image/svg+xml" href="${assets.logo}">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Sans+Condensed:wght@500;700&family=Fira+Sans+Extra+Condensed:wght@700;800&family=Fira+Sans:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Arsenal:wght@700&family=Fira+Sans+Condensed:wght@400;700&family=Fira+Sans:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="${assets.css}">
 <script type="module" src="${assets.app}"></script>
 ${script ? `<script type="module" src="${script}"></script>` : ''}

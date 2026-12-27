@@ -33,8 +33,9 @@ const assets = {
 };
 const module = async (name, deps = {}) => { let code = await read('web', 'static', name); for (const [from, to] of Object.entries(deps)) code = code.replaceAll(`'./${from}'`, `'${to}'`); return hashed(name, code); };
 assets.app = await module('app.js');
-const calc = await module('calc.js');
-assets.home = await module('home.js', { 'app.js': assets.app, 'calc.js': calc });
+const calc = await module('calc.js'), mesh = await module('mesh.js'), furnish = await module('furnish.js', { 'mesh.js': mesh });
+const room3d = await module('room3d.js', { 'mesh.js': mesh, 'furnish.js': furnish });
+assets.home = await module('home.js', { 'app.js': assets.app, 'calc.js': calc, 'room3d.js': room3d });
 assets.catalogJs = await module('catalog.js', { 'app.js': assets.app });
 assets.cartJs = await module('cart.js', { 'app.js': assets.app });
 
