@@ -86,12 +86,12 @@ function measure([x1, y1], [x2, y2], metres, side) {
 
 /** Call-outs on shelves, the way ducts are marked on a real drawing. Points are in the 760 × 560 frame. */
 function marks(res, points) {
-  const W = 760, size = `ø${res.duct}${res.systems > 1 ? `, ${res.systems} системи` : ''}`;
+  const W = 760, size = `ø${res.duct} мм`, flow = `${fmt(res.air)} м³/год${res.systems > 1 ? `, ${res.systems} системи` : ''}`;
   const tag = (mark, kind, [x, y], left) => {
-    const sx = left ? 8 : W - 8, ex = left ? 188 : W - 188, an = left ? 'start' : 'end';
-    return `<path class="d-lead" d="M${sx} 44H${ex}L${x.toFixed(1)} ${y.toFixed(1)}"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.5" fill="var(--ink)"/><text class="d-text" x="${sx}" y="34" text-anchor="${an}"><tspan class="d-mark" fill="var(--${kind})">${mark}</tspan> ${size}</text><text class="d-text" x="${sx}" y="66" text-anchor="${an}">${fmt(res.air)} м³/год</text>`;
+    const sx = left ? 8 : W - 8, shelf = res.systems > 1 ? 330 : 214, ex = left ? shelf : W - shelf, an = left ? 'start' : 'end';
+    return `<path class="d-lead" d="M${sx} 44H${ex}L${x.toFixed(1)} ${y.toFixed(1)}"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.5" fill="var(--ink)"/><text class="d-text" x="${sx}" y="32" text-anchor="${an}"><tspan class="d-mark" fill="var(--${kind})">${mark}</tspan> ${size}</text><text class="d-text" x="${sx}" y="71" text-anchor="${an}">${flow}</text>`;
   };
-  return points.map(([kind, x, y]) => (kind === 'ex' ? tag('В1', 'exhaust', [x, y], true) : tag('П1', 'supply', [x, y], false))).join('');
+  return points.map(([kind, x, y]) => (kind === 'ex' ? tag('Витяжка', 'exhaust', [x, y], true) : tag('Приплив', 'supply', [x, y], false))).join('');
 }
 
 /** scene3d (from room3d.js) is optional: without it, or without WebGL, the flat drawing is shown. */
