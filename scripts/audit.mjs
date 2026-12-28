@@ -5,6 +5,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 const root = new URL('..', import.meta.url).pathname, dist = join(root, 'dist');
 const raw = JSON.parse(await readFile(join(root, 'site/site_data/catalog.json'), 'utf8'));
+const overlay = JSON.parse(await readFile(join(root, 'site/site_data/prices.json'), 'utf8').catch(() => '{}')); // changed through the Excel page
 const details = JSON.parse(await readFile(join(root, 'site/site_data/details.json'), 'utf8').catch(() => '{"items":{}}'));
 const files = (await readdir(dist, { recursive: true })).filter((f) => !f.startsWith('.'));
 const has = new Set(files.map((f) => `/${f}`));
@@ -21,9 +22,9 @@ const pages = new Map();
 for (const f of files.filter((x) => x.endsWith('.html') && !x.startsWith('admin'))) pages.set(`/${f.replace(/\.html$/, '').replace(/(^|\/)index$/, '$1')}`.replace(/(.)\/$/, '$1'), await readFile(join(dist, f), 'utf8'));
 
 for (const x of raw) {
-  const id = String(x.id), row = rows.get(id), full = Math.max(0, Math.round(Number(x.price_uah) || 0)), inStock = x.stock === 'in_stock';
+  const id = String(x.id), row = rows.get(id), code = /^p(\d+)/.exec(id)[1], full = Math.max(0, Math.round(Number(x.price_uah) || 0)), inStock = 'stock' in (overlay[code] ?? {}) ? overlay[code].stock === 1 : x.stock === 'in_stock';
   const unit = details.items[/^p(\d+)/.exec(id)[1]]?.u;
-  const price = row?.[7] === 'poslugy' && full < 1000 && !unit ? 0 : full; // a small service price is hidden until its unit (m², hour) is known
+  const price = overlay[code]?.price ?? (row?.[7] === 'poslugy' && full < 1000 && !unit ? 0 : full); // a small service price is hidden until its unit (m², hour) is known
   if (!row) { fail('no row in the browser catalogue', id); continue; }
   if (slugs.has(row[1])) fail('address used twice', row[1]); slugs.add(row[1]);
   if (row[3] !== price) fail('catalogue price', id, row[3], price);
@@ -53,7 +54,7 @@ for (const [path, html] of pages) {
   }
   for (const [, id, price, text] of html.matchAll(/data-cell="([^"]+)" data-price="(\d+)"[^>]*>([^<]*)</g)) {
     cells += 1; const x = byId.get(unesc(id));
-    if (!x || Math.round(x.price_uah) !== +price || digits(text) !== +price) fail('table price', path, id, price, text);
+    if (!x || (overlay[/^p(\d+)/.exec(String(x.id))[1]]?.price ?? Math.round(x.price_uah)) !== +price || digits(text) !== +price) fail('table price', path, id, price, text);
   }
   if ((html.match(/<h1[ >]/g) ?? []).length !== 1) fail('h1 count', path);
   if (!/\/(404|cart|favorites)$/.test(path) && (!/<title>[^<]{10,}/.test(html) || !/<meta name="description" content="[^"]{30,}/.test(html))) fail('title or description', path);

@@ -12,10 +12,15 @@
     "run_worker_first": ["/api/*", "/admin", "/admin.html", "/admin/*", "/product", "/product.html"]
   },
   // At most 5 leads per minute from one IP address.
-  "ratelimits": [{ "name": "LEAD_LIMIT", "namespace_id": "1001", "simple": { "limit": 5, "period": 60 } }],
+  "ratelimits": [
+    { "name": "LEAD_LIMIT", "namespace_id": "1001", "simple": { "limit": 5, "period": 60 } },
+    // Requests to /admin/ that carry a password.
+    { "name": "ADMIN_LIMIT", "namespace_id": "1002", "simple": { "limit": 60, "period": 60 } }
+  ],
   // Leads go to this address. It must be a verified destination address in Cloudflare (Email Service).
-  "vars": { "LEAD_EMAIL_TO": "denis_bis@ukr.net" },
+  // Prices from the Excel page are saved to this repository.
+  "vars": { "LEAD_EMAIL_TO": "denis_bis@ukr.net", "GITHUB_REPO": "alexandrstafievskiy-bot/Stroyklimat_site" },
   "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["orders@stroyklimat.com"] }],
   "observability": { "enabled": true }
-  // Secrets (never commit them): ADMIN_PASSWORD, and for Telegram TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
+  // Secrets (never commit them): ADMIN_PASSWORD, and for Telegram TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, and GITHUB_TOKEN for the price page
 }

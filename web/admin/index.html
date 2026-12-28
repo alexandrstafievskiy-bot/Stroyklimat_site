@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ціни | STROYKLIMAT</title><meta name="robots" content="noindex">
+<link rel="icon" type="image/svg+xml" href="{logo}">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Arsenal:wght@700&amp;family=Fira+Sans:wght@400;500;700&amp;family=STIX+Two+Text:wght@400;500;600&amp;display=swap">
+<link rel="stylesheet" href="{css}"><link rel="stylesheet" href="/admin/admin.css">
+<script type="module" src="/admin/prices.js"></script>
+</head>
+<body class="adm">
+<header class="top"><div class="wrap top-row"><a class="logo" href="/"><img src="{logo}" alt="" width="38" height="38">STROYKLIMAT</a><a href="/">На сайт</a></div></header>
+<main class="wrap">
+<h1>Ціни</h1>
+<div data-top role="status"></div>
+<ol class="how">
+  <li><h2>Завантажте таблицю</h2><p>У ній усі товари й послуги з цінами, які зараз на сайті.</p><button class="btn" type="button" data-save disabled>Завантажити Excel</button></li>
+  <li><h2>Змініть ціни</h2><p>Міняйте лише блакитні колонки: «Ціна» і «В наявності». Нуль означає «ціна за запитом». Рядки можна сортувати й видаляти: чого немає в таблиці, те на сайті не зміниться.</p></li>
+  <li><h2>Поверніть її сюди</h2><p>Спершу покажемо, що саме зміниться. Без вашого підтвердження на сайт нічого не потрапить.</p><label class="drop" data-drop><input type="file" accept=".xlsx" data-file disabled><span class="btn btn-line">Вибрати файл</span><span>або перетягніть його сюди</span></label></li>
+</ol>
+<section data-result hidden></section>
+<section data-history hidden></section>
+</main>
+</body>
+</html>

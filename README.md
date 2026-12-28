@@ -7,6 +7,8 @@
 | Що | Де |
 |---|---|
 | Товари (джерело даних) | `site/site_data/catalog.json` |
+| Ціни та наявність, змінені через Excel | `site/site_data/prices.json` |
+| Сторінка цін `/admin/` | `web/admin/`, `worker/prices.mjs` |
 | Назви, розділи, бренди | `scripts/lib/catalog.mjs` |
 | Сторінки і дизайн | `web/` |
 | Заявки, пароль адмінки, старі посилання | `worker/index.mjs` |
@@ -25,6 +27,22 @@ npm run dev
 
 Характеристики та таблиці виробників лежать у `site/site_data/details.json`. Оновити їх зі збережених сторінок старого магазину: `node scripts/import-details.mjs <папка>`.
 
+## Ціни через Excel
+
+https://stroyklimat.com/admin/ (логін будь-який, пароль `ADMIN_PASSWORD`):
+
+1. Завантажити таблицю.
+2. Змінити в Excel сині колонки «Ціна, ₴» та «В наявності», зберегти.
+3. Вибрати файл на сторінці, перевірити список змін, опублікувати.
+
+Сторінка записує зміни у `site/site_data/prices.json` окремим комітом, Cloudflare збирає сайт за кілька хвилин. `catalog.json`, фото й тексти вона не чіпає. Будь-яку публікацію можна повернути кнопкою в історії.
+
+Потрібен один раз ключ GitHub із доступом лише до цього репозиторію: `node scripts/setup-prices.mjs` пояснить, де його взяти, перевірить і збереже як секрет `GITHUB_TOKEN`.
+
+Через це у `main` з'являються коміти «Ціни через Excel», тому перед push: `git pull --rebase`.
+
+Стара адмінка лежить на `/admin/old/`. Вона зберігає зміни лише у браузері, на сайт вони не потрапляють.
+
 ## Куди надходять заявки
 
 На адресу `LEAD_EMAIL_TO` з `wrangler.jsonc`, від `orders@stroyklimat.com`. Адресу треба один раз підтвердити в Cloudflare (Email Service → Destination addresses), домен підключити командою `npx wrangler email sending enable stroyklimat.com`. Якщо лист не вдалося надіслати, сайт пропонує покупцю готовий лист, тож заявка не губиться. Telegram можна додати як другий канал.
@@ -38,6 +56,7 @@ Telegram найпростіше підключити помічником: ві�
 - `TELEGRAM_BOT_TOKEN`: токен бота від @BotFather
 - `TELEGRAM_CHAT_ID`: чат, куди надходять заявки
 - `ADMIN_PASSWORD`: новий пароль для `/admin/` (логін будь-який)
+- `GITHUB_TOKEN`: ключ для публікації цін, його зберігає `node scripts/setup-prices.mjs`
 
 Один раз увійти (потрібен Node 22+): `npx wrangler login`. Далі для кожного секрету окремо, значення команда запитає сама:
 

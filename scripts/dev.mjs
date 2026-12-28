@@ -26,7 +26,7 @@ const vars = Object.fromEntries((await readFile(join(DIST, '..', '.dev.vars'), '
 if (process.env.PRINT_LEADS) vars.LEAD_EMAIL_TO = 'local';
 const EMAIL = { send: async (m) => { console.log(`\n--- email: ${m.subject} ---\n${m.text}\n`); return { messageId: 'local' }; } };
 
-for (const k of ['ADMIN_PASSWORD', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID']) if (process.env[k]) vars[k] = process.env[k];
+for (const k of ['ADMIN_PASSWORD', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID', 'GITHUB_TOKEN', 'GITHUB_REPO', 'GITHUB_API']) if (process.env[k]) vars[k] = process.env[k];
 
 createServer(async (req, res) => {
   const chunks = []; for await (const c of req) chunks.push(c);

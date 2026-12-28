@@ -1,9 +1,10 @@
 // STROYKLIMAT backend (Cloudflare Worker).
 //   POST /api/lead   order / callback / selection request → email and, if connected, Telegram
-//   /admin/*         old admin panel, behind a server-side password
+//   /admin/*         price page (Excel), behind a server-side password; saving is in prices.mjs
 //   /product?id=…    old product links → permanent redirect to the new URL
 // Everything else is a static file from dist/.
 import { slugFromId } from '../scripts/lib/catalog.mjs';
+import { handlePrices } from './prices.mjs';
 
 const MAX_BODY = 64_000;
 const MAX_ITEMS = 300;
@@ -198,9 +199,14 @@ async function handleAdmin(request, env) {
   if (scheme === 'Basic' && encoded) {
     try { password = new TextDecoder().decode(Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0))).split(':').slice(1).join(':'); } catch { /* malformed header */ }
   }
+  // Every try with a password counts, so it cannot be guessed at speed.
+  if (encoded && env.ADMIN_LIMIT && !(await env.ADMIN_LIMIT.limit({ key: request.headers.get('cf-connecting-ip') ?? 'local' })).success) {
+    return new Response('Забагато спроб. Зачекайте хвилину.', { status: 429, headers: { 'content-type': 'text/plain; charset=utf-8', 'retry-after': '60', 'cache-control': 'no-store' } });
+  }
   if (!(await samePassword(password, env.ADMIN_PASSWORD))) {
     return new Response('Потрібен пароль', { status: 401, headers: { 'www-authenticate': 'Basic realm="STROYKLIMAT admin", charset="UTF-8"', 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
   }
+  if (new URL(request.url).pathname.startsWith('/admin/api/')) return handlePrices(request, env);
   const res = await env.ASSETS.fetch(request);
   const out = new Response(res.body, res);
   out.headers.set('cache-control', 'private, no-store');
