@@ -2,12 +2,28 @@
 // The key is never printed or written to disk. Creates an undeployed version only: the live site does not change.
 //   node scripts/setup-prices.mjs [--dry-run]
 import { spawn } from 'node:child_process';
+import { readdir } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { delimiter, dirname, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { Writable } from 'node:stream';
 
 const API = process.env.GITHUB_API ?? 'https://api.github.com';
 const REPO = 'alexandrstafievskiy-bot/Stroyklimat_site';
 const DRY = process.argv.includes('--dry-run');
+
+/** Wrangler needs Node 22.19 or newer. Returns the folder of a suitable one: this Node, or the newest installed with nvm. */
+async function nodeFolder() {
+  const parts = (v) => v.replace(/^v/, '').split('.').map(Number);
+  const fits = ([major, minor]) => major > 22 || (major === 22 && minor >= 19);
+  if (fits(parts(process.version))) return dirname(process.execPath);
+  const root = join(process.env.NVM_DIR ?? join(homedir(), '.nvm'), 'versions', 'node');
+  const found = (await readdir(root).catch(() => [])).filter((v) => /^v\d+\.\d+\.\d+$/.test(v) && fits(parts(v)))
+    .sort((a, b) => { const [x, y] = [parts(a), parts(b)]; return y[0] - x[0] || y[1] - x[1] || y[2] - x[2]; });
+  return found.length ? join(root, found[0], 'bin') : null;
+}
+const bin = await nodeFolder();
+if (!bin) { console.error('Нужен Node 22.19 или новее. Скачайте его на https://nodejs.org и запустите команду ещё раз.'); process.exit(1); }
 
 let muted = false;
 const output = new Writable({ write(chunk, enc, done) { if (!muted) process.stdout.write(chunk, enc); done(); } });
@@ -39,7 +55,7 @@ async function check(key) {
 
 const save = (name, value) => new Promise((resolve, reject) => {
   if (DRY) { console.log(`[dry-run] ${name}: ${value.length} символов`); resolve(); return; }
-  const p = spawn('npx', ['--yes', 'wrangler@4.177.0', 'versions', 'secret', 'put', name, '--name', 'stroyklimat'], { stdio: ['pipe', 'ignore', 'pipe'], env: { ...process.env, WRANGLER_HIDE_BANNER: 'true', WRANGLER_SEND_METRICS: 'false' } });
+  const p = spawn('npx', ['--yes', 'wrangler@4.177.0', 'versions', 'secret', 'put', name, '--name', 'stroyklimat'], { stdio: ['pipe', 'ignore', 'pipe'], env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, WRANGLER_HIDE_BANNER: 'true', WRANGLER_SEND_METRICS: 'false' } });
   let err = ''; p.stderr.on('data', (d) => { err += d; });
   p.on('error', (e) => reject(new Error(`не удалось запустить wrangler: ${e.message}`)));
   p.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`Cloudflare не сохранил ${name}: ${err.trim().slice(0, 400)}`))));
