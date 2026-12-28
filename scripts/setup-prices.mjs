@@ -10,6 +10,8 @@ import { Writable } from 'node:stream';
 
 const API = process.env.GITHUB_API ?? 'https://api.github.com';
 const REPO = 'alexandrstafievskiy-bot/Stroyklimat_site';
+// GitHub fills the form from the address: name, owner, a year, the right to save files.
+const NEW_KEY = `https://github.com/settings/personal-access-tokens/new?name=stroyklimat-prices&target_name=${REPO.split('/')[0]}&expires_in=365&contents=write`;
 const DRY = process.argv.includes('--dry-run');
 
 /** Wrangler needs Node 22.19 or newer. Returns the folder of a suitable one: this Node, or the newest installed with nvm. */
@@ -63,13 +65,12 @@ const save = (name, value) => new Promise((resolve, reject) => {
 });
 
 try {
-  console.log(`\nКлюч нужен, чтобы страница цен могла сохранять изменения. Как его создать:
+  console.log(`\nКлюч нужен, чтобы страница цен могла сохранять изменения.
 
-  1. Откройте https://github.com/settings/personal-access-tokens/new
-  2. Token name: любое, например stroyklimat-prices. Expiration: на сколько хотите, лучше на год.
-  3. Repository access: Only select repositories, выберите Stroyklimat_site.
-  4. Permissions, Repository permissions, Contents: Read and write.
-  5. Нажмите Generate token и скопируйте ключ. GitHub покажет его один раз.`);
+  1. Войдите на github.com как ${REPO.split('/')[0]} и откройте ссылку, почти всё в ней уже заполнено:
+     ${NEW_KEY}
+  2. Repository access: Only select repositories, выберите ${REPO.split('/')[1]}.
+  3. Внизу Generate token, скопируйте ключ. GitHub покажет его один раз.`);
   let key;
   for (;;) {
     key = await askHidden('\nВставьте ключ (символы не видны) и нажмите Enter: ');
