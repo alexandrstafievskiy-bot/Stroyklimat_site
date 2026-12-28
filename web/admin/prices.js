@@ -38,7 +38,7 @@ async function watch(sha, started = Date.now()) {
 function showHistory() {
   const list = state.history ?? [];
   past.hidden = !list.length;
-  past.innerHTML = `<h2>Останні зміни</h2><div class="scroll"><table class="tbl"><tbody>${list.map((h) => `<tr><td>${esc(new Date(h.date).toLocaleString('uk-UA', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}</td><td>${esc(h.text)}</td><td class="n">${h.undo ? '<button class="btn btn-line" type="button" data-undo>Повернути як було</button>' : ''}</td></tr>`).join('')}</tbody></table></div>`;
+  past.innerHTML = `<h2>Останні зміни</h2><div class="scroll"><table class="tbl"><tbody>${list.map((h) => `<tr><td>${esc(new Date(h.date).toLocaleString('uk-UA', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}</td><td>${esc(h.text)}</td><td class="n">${h.undo ? '<button class="btn btn-line" type="button" data-undo>Повернути як було</button>' : ''}</td></tr>`).join('')}</tbody></table></div><div role="status" data-ask></div>`;
 }
 
 async function load() {
@@ -100,13 +100,19 @@ result.addEventListener('click', async (e) => {
   } catch (err) { said.innerHTML = note('bad', `<p>${esc(err.message)}</p>`); b.disabled = false; } finally { busy = false; }
 });
 past.addEventListener('click', async (e) => {
-  const b = e.target.closest('[data-undo]'); if (!b || busy) return;
-  if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Точно повернути?'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Повернути як було'; }, 6000); return; }
-  busy = true; b.disabled = true;
+  const ask = $('[data-ask]', past);
+  if (e.target.closest('[data-undo-no]')) { ask.innerHTML = ''; $('[data-undo]', past)?.focus(); return; }
+  if (busy) return;
+  if (e.target.closest('[data-undo]')) {
+    ask.innerHTML = note('step', '<p><b>Повернути ціни, які були до останньої публікації?</b> Поки що нічого не змінено.</p><p class="yesno"><button class="btn" type="button" data-undo-yes>Так, повернути</button> <button class="btn btn-line" type="button" data-undo-no>Ні</button></p>');
+    $('[data-undo-yes]', ask).focus(); ask.scrollIntoView({ block: 'nearest' }); return;
+  }
+  if (!e.target.closest('[data-undo-yes]')) return;
+  busy = true; ask.innerHTML = note('step', '<p>Повертаємо…</p>');
   try {
     const done = await call('undo', { base: state.sha });
-    state = { ...state, sha: done.sha, overlay: done.overlay }; items = current(state.overlay); result.hidden = true; ready = null;
+    state = { ...state, sha: done.sha, overlay: done.overlay }; items = current(state.overlay); result.hidden = true; ready = null; ask.innerHTML = '';
     window.scrollTo({ top: 0 }); watch(done.sha); state.history = (await call('state').catch(() => state)).history; showHistory();
-  } catch (err) { top.innerHTML = note('bad', `<p>${esc(err.message)}</p>`); b.disabled = false; } finally { busy = false; }
+  } catch (err) { ask.innerHTML = note('bad', `<p>${esc(err.message)}</p>`); } finally { busy = false; }
 });
 load();
