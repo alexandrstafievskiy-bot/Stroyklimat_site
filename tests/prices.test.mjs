@@ -112,6 +112,14 @@ test('prices are saved, shown in the history and can be taken back', async () =>
   const b = await ask('prices', { base: a.sha, changes: [['2542764048', 370, null]] }); assert.equal((await ask('state')).history.length, 2);
   const u = await ask('undo', { base: b.sha }); assert.deepEqual(u.overlay, a.overlay);
 });
+test('the history lists only publications of prices, undo belongs to the newest commit', async () => {
+  const { ask, versions } = setup(); versions.push({ sha: 'c1', text: '{}\n', message: 'feat: something in code' });
+  assert.deepEqual((await ask('state')).history, []);
+  await ask('prices', { base: 'f-c1', changes: [['2542764048', 360, null]] });
+  assert.deepEqual((await ask('state')).history.map((h) => [h.text, h.undo]), [['Ціни через Excel, змін: 1', true]]);
+  versions.push({ sha: 'c3', text: versions.at(-1).text, message: 'fix: by hand' });
+  assert.deepEqual((await ask('state')).history.map((h) => h.undo), [false]);
+});
 test('a stale page cannot overwrite newer prices', async () => {
   const { ask, versions } = setup(); await ask('prices', { base: 'f-c0', changes: [['2542764048', 360, null]] });
   const r = await ask('prices', { base: 'f-c0', changes: [['2542764048', 1, null]] }); assert.deepEqual([r.status, r.code, versions.length], [409, 'stale', 2]);

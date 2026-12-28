@@ -31,6 +31,9 @@ function github(env) {
 const fileAt = async (gh, ref) => { const f = await gh(`/contents/${PRICES_FILE}?ref=${encodeURIComponent(ref)}`); return { sha: f?.sha ?? null, overlay: parseOverlay(f ? fromBase64(f.content) : '') }; };
 const commit = (gh, branch, message, overlay, sha) => gh(`/contents/${PRICES_FILE}`, { method: 'PUT', body: JSON.stringify({ message, branch, content: toBase64(formatOverlay(overlay)), ...(sha ? { sha } : {}) }) });
 
+/** Only what this page saved: other commits to the file are not the owner's business. Undo is offered for the newest commit alone. */
+const history = (commits) => (commits ?? []).map((c, i) => ({ date: c.commit.committer.date, text: c.commit.message.split('\n')[0], undo: i === 0 })).filter((h) => h.text.startsWith('Ціни'));
+
 const asset = async (env, url, path) => { const r = await env.ASSETS.fetch(new Request(new URL(path, url))); if (!r.ok) throw new Error(`asset ${path}: HTTP ${r.status}`); return r.json(); };
 
 async function body(request, url) {
@@ -50,7 +53,7 @@ export async function handlePrices(request, env) {
       if (!ready) return json({ ok: true, ready, overlay: null, sha: null, history: [] });
       const gh = github(env);
       const [file, commits] = await Promise.all([fileAt(gh, branch), gh(`/commits?path=${encodeURIComponent(PRICES_FILE)}&sha=${encodeURIComponent(branch)}&per_page=10`)]);
-      return json({ ok: true, ready, branch, ...file, history: (commits ?? []).map((c) => ({ date: c.commit.committer.date, text: c.commit.message.split('\n')[0] })) });
+      return json({ ok: true, ready, branch, ...file, history: history(commits) });
     }
     if (request.method !== 'POST' || !['prices', 'undo'].includes(path)) return fail(404, 'not_found', 'Немає такого методу');
     const data = await body(request, url);

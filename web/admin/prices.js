@@ -38,7 +38,7 @@ async function watch(sha, started = Date.now()) {
 function showHistory() {
   const list = state.history ?? [];
   past.hidden = !list.length;
-  past.innerHTML = `<h2>Останні зміни</h2><div class="scroll"><table class="tbl"><tbody>${list.map((h, i) => `<tr><td>${esc(new Date(h.date).toLocaleString('uk-UA', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}</td><td>${esc(h.text)}</td><td class="n">${i === 0 ? '<button class="btn btn-line" type="button" data-undo>Повернути як було</button>' : ''}</td></tr>`).join('')}</tbody></table></div>`;
+  past.innerHTML = `<h2>Останні зміни</h2><div class="scroll"><table class="tbl"><tbody>${list.map((h) => `<tr><td>${esc(new Date(h.date).toLocaleString('uk-UA', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}</td><td>${esc(h.text)}</td><td class="n">${h.undo ? '<button class="btn btn-line" type="button" data-undo>Повернути як було</button>' : ''}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
 async function load() {
